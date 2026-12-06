@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.2.0",
   "description": "Local-first privacy-focused voice dictation and E2EE sync suite for Windows, macOS, and Linux",
-  "author": "RelaySpeak Contributors",
+  "homepage": "https://piyushpkp1947-ux.github.io/relayspeak/",
+  "author": "RelaySpeak Contributors <piyushpkp1947@gmail.com>",
   "license": "MIT",
   "type": "module",
   "main": "electron/main.cjs",
@@ -104,6 +105,7 @@
     "linux": {
       "icon": "build/icon.png",
       "category": "Utility",
+      "maintainer": "RelaySpeak Contributors <piyushpkp1947@gmail.com>",
       "target": [
         {
           "target": "AppImage",
