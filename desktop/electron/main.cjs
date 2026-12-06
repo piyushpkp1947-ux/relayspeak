@@ -46,7 +46,7 @@ let idleOverlayTimer = null;
 let autoLearnWatcherTimer = null;
 
 let currentDock = 'bottom-center';
-let suspendOverlayWhenIdle = true;
+let suspendOverlayWhenIdle = false;
 let autoLearnEnabled = true;
 let lastInsertedTranscript = '';
 let lastObservedClipboard = '';
@@ -123,7 +123,7 @@ function scheduleOverlaySuspension() {
     clearTimeout(idleOverlayTimer);
     idleOverlayTimer = null;
   }
-  if (!suspendOverlayWhenIdle && currentDock !== 'tray-hidden') return;
+  if (currentDock !== 'tray-hidden') return;
   idleOverlayTimer = setTimeout(() => {
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.destroy();
@@ -594,8 +594,8 @@ app.whenReady().then(() => {
   syncEngine = new SyncEngine(userDataDir, safeStorage);
   wasapiBridge = new WasapiMeetingBridge(userDataDir);
   win32InputHook = new Win32InputHook((evt) => {
-    const ov = ensureOverlayWindow(true);
-    ov.showInactive();
+    const ov = ensureOverlayWindow(currentDock !== 'tray-hidden');
+    if (currentDock !== 'tray-hidden') ov.showInactive();
     ov.webContents.send('hotkey:native-hook', evt);
     mainWindow?.webContents.send('hotkey:native-hook', evt);
   });
@@ -604,7 +604,7 @@ app.whenReady().then(() => {
   registerIpcHandlers();
   createMainWindow();
   // Start without spawning an idle overlay renderer until first wake when suspension is active
-  if (!suspendOverlayWhenIdle && currentDock !== 'tray-hidden') {
+  if (currentDock !== 'tray-hidden') {
     ensureOverlayWindow(true);
   }
   createTray();

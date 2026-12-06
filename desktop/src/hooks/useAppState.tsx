@@ -115,7 +115,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           onNativeHotkey?: (cb: (evt: { action: string; state: string; combo: string }) => void) => () => void;
           onNavigateRoute?: (cb: (r: AppRoute) => void) => () => void;
           onAutoLearnedTerms?: (cb: (terms: string[]) => void) => () => void;
-          setOverlayState?: (payload: { state: string; message?: string }) => Promise<void>;
+          setOverlayState?: (payload: { state: string; level?: number; message?: string }) => Promise<void>;
           transcribeWavBuffer?: (payload: {
             wavBuffer: Uint8Array;
             durationMs: number;
@@ -230,7 +230,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setRelayBarMessage(`Listening (${evt.combo})...`);
         void bridge?.setOverlayState?.({ state: barState, message: `Listening (${evt.combo})...` });
         if (!recorderRef.current) recorderRef.current = new LiveWavRecorder();
-        void recorderRef.current.start().catch((err) => {
+        void recorderRef.current
+          .start((lvl) => {
+            void bridge?.setOverlayState?.({ state: barState, level: lvl, message: `Listening (${evt.combo})...` });
+          })
+          .catch((err) => {
           const msg = err instanceof Error ? err.message : 'Microphone capture failed';
           setRelayBarState('error');
           setRelayBarMessage(msg);

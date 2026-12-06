@@ -41,6 +41,11 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   finishWasapiMeeting: (payload) => ipcRenderer.invoke('wasapi:finish-meeting', payload),
   setOverlayDock: (dock) => ipcRenderer.invoke('overlay:set-dock', dock),
   setOverlayState: (payload) => ipcRenderer.invoke('overlay:set-state', payload),
+  onOverlayState: (listener) => {
+    const wrapped = (_evt, payload) => listener(payload);
+    ipcRenderer.on('overlay:state', wrapped);
+    return () => ipcRenderer.removeListener('overlay:state', wrapped);
+  },
   getMemoryMetrics: () => ipcRenderer.invoke('system:memory-metrics'),
   getSyncStatus: () => ipcRenderer.invoke('sync:status'),
   configureSync: (patch) => ipcRenderer.invoke('sync:configure', patch),

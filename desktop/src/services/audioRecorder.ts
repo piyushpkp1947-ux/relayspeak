@@ -12,12 +12,13 @@ export class LiveWavRecorder {
   private sampleRate = 48000;
   private startedAt = 0;
   private recording = false;
+  private lastLevelSent = 0;
 
   isRecording(): boolean {
     return this.recording;
   }
 
-  async start(): Promise<void> {
+  async start(onLevel?: (level: number) => void): Promise<void> {
     if (this.recording) return;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('Microphone capture is unavailable in this environment.');
@@ -43,6 +44,17 @@ export class LiveWavRecorder {
       if (!this.recording) return;
       const data = evt.inputBuffer.getChannelData(0);
       this.chunks.push(new Float32Array(data));
+      if (onLevel) {
+        const now = Date.now();
+        if (now - this.lastLevelSent >= 85) {
+          this.lastLevelSent = now;
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+          const rms = Math.sqrt(sum / data.length);
+          const scaled = Math.min(100, Math.max(12, Math.round(rms * 420)));
+          onLevel(scaled);
+        }
+      }
     };
 
     this.source.connect(this.processor);
