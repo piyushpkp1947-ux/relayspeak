@@ -1,0 +1,204 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const https = require('node:https');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+
+const execFileAsync = promisify(execFile);
+
+const MODEL_FILES = {
+  'whisper-tiny.en': 'ggml-tiny.en.bin',
+  'whisper-base.en': 'ggml-base.en.bin',
+};
+
+const MODEL_URLS = {
+  'whisper-tiny.en': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin',
+  'whisper-base.en': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin',
+};
+
+const WIN64_BINARY_URL =
+  'https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip';
+
+function downloadToFile(url, destPath, onProgress, maxRedirects = 5) {
+  return new Promise((resolve, reject) => {
+    const client = url.startsWith('https:') ? https : http;
+    const req = client.get(
+      url,
+      {
+        headers: { 'User-Agent': 'RelaySpeak-Desktop/0.1.0' },
+        timeout: 120_000,
+      },
+      (res) => {
+        if (
+          res.statusCode &&
+          res.statusCode >= 300 &&
+          res.statusCode < 400 &&
+          res.headers.location &&
+          maxRedirects > 0
+        ) {
+          res.resume();
+          const nextUrl = new URL(res.headers.location, url).toString();
+          resolve(downloadToFile(nextUrl, destPath, onProgress, maxRedirects - 1));
+          return;
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error(`HTTP ${res.statusCode} while downloading ${url}`));
+          return;
+        }
+
+        const total = Number(res.headers['content-length'] || 0);
+        let received = 0;
+        const out = fs.createWriteStream(destPath);
+        res.on('data', (chunk) => {
+          received += chunk.length;
+          if (onProgress) {
+            const pct = total > 0 ? Math.min(99, Math.round((received / total) * 100)) : 50;
+            onProgress(pct, received, total);
+          }
+        });
+        out.on('finish', () => out.close(() => resolve(destPath)));
+        out.on('error', (err) => {
+          out.close();
+          reject(err);
+        });
+        res.pipe(out);
+      }
+    );
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error(`Timeout downloading ${url}`)));
+  });
+}
+
+function findFilesRecursive(dir, results = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      findFilesRecursive(full, results);
+    } else {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+/**
+ * Offline whisper.cpp local runner & one-click downloader. Zero telemetry leaves the machine.
+ */
+class LocalWhisperRunner {
+  constructor(baseDir) {
+    this.modelsDir = path.join(baseDir, 'models');
+    fs.mkdirSync(this.modelsDir, { recursive: true });
+    this.binaryPath = path.join(this.modelsDir, 'whisper-cli.exe');
+  }
+
+  getStatus() {
+    const installedModels = Object.entries(MODEL_FILES)
+      .filter(([, filename]) => fs.existsSync(path.join(this.modelsDir, filename)))
+      .map(([id]) => id);
+    const hasBinary = fs.existsSync(this.binaryPath);
+    return {
+      available: hasBinary && installedModels.length > 0,
+      binaryInstalled: hasBinary,
+      runtime: hasBinary ? this.binaryPath : 'whisper-cli.exe not installed yet',
+      modelsDir: this.modelsDir,
+      models: installedModels,
+    };
+  }
+
+  async downloadRuntime(modelId = 'whisper-tiny.en', onProgress = () => {}, urlOverrides = {}) {
+    const modelFilename = MODEL_FILES[modelId] || MODEL_FILES['whisper-tiny.en'];
+    const modelDest = path.join(this.modelsDir, modelFilename);
+    const binaryUrl = urlOverrides.binaryUrl || WIN64_BINARY_URL;
+    const modelUrl = urlOverrides.modelUrl || MODEL_URLS[modelId] || MODEL_URLS['whisper-tiny.en'];
+
+    const tmpZip = path.join(this.modelsDir, `whisper-bin-${Date.now()}.zip`);
+    const tmpExtractDir = path.join(this.modelsDir, `_extract_${Date.now()}`);
+    const tmpModelPart = `${modelDest}.part`;
+
+    try {
+      if (!fs.existsSync(this.binaryPath)) {
+        onProgress({ stage: 'binary', percent: 5, message: 'Downloading whisper-cli.exe (Win64)...' });
+        await downloadToFile(binaryUrl, tmpZip, (pct) => {
+          onProgress({
+            stage: 'binary',
+            percent: Math.round(5 + pct * 0.35),
+            message: `Downloading whisper-cli.exe (${pct}%)...`,
+          });
+        });
+
+        fs.mkdirSync(tmpExtractDir, { recursive: true });
+        if (process.platform === 'win32') {
+          await execFileAsync(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              `Expand-Archive -LiteralPath '${tmpZip.replace(/'/g, "''")}' -DestinationPath '${tmpExtractDir.replace(/'/g, "''")}' -Force`,
+            ],
+            { windowsHide: true, timeout: 60_000 }
+          );
+        } else {
+          await execFileAsync('unzip', ['-o', tmpZip, '-d', tmpExtractDir], { timeout: 60_000 });
+        }
+
+        const extracted = findFilesRecursive(tmpExtractDir);
+        const exeFile =
+          extracted.find((f) => path.basename(f).toLowerCase() === 'whisper-cli.exe') ||
+          extracted.find((f) => path.basename(f).toLowerCase() === 'main.exe');
+        if (!exeFile) {
+          throw new Error('Archive did not contain whisper-cli.exe.');
+        }
+        fs.copyFileSync(exeFile, this.binaryPath);
+        for (const f of extracted) {
+          if (f.toLowerCase().endsWith('.dll')) {
+            fs.copyFileSync(f, path.join(this.modelsDir, path.basename(f)));
+          }
+        }
+      }
+
+      if (!fs.existsSync(modelDest)) {
+        onProgress({ stage: 'model', percent: 45, message: `Downloading ${modelFilename}...` });
+        await downloadToFile(modelUrl, tmpModelPart, (pct) => {
+          onProgress({
+            stage: 'model',
+            percent: Math.round(45 + pct * 0.52),
+            message: `Downloading ${modelFilename} (${pct}%)...`,
+          });
+        });
+        fs.renameSync(tmpModelPart, modelDest);
+      }
+
+      const status = this.getStatus();
+      onProgress({ stage: 'done', percent: 100, message: `Ready: whisper-cli.exe + ${modelFilename}` });
+      return status;
+    } finally {
+      try {
+        if (fs.existsSync(tmpZip)) fs.rmSync(tmpZip, { force: true });
+        if (fs.existsSync(tmpModelPart)) fs.rmSync(tmpModelPart, { force: true });
+        if (fs.existsSync(tmpExtractDir)) fs.rmSync(tmpExtractDir, { recursive: true, force: true });
+      } catch {
+        // best-effort cleanup
+      }
+    }
+  }
+
+  async transcribeFile(wavPath, modelId = 'whisper-base.en') {
+    const modelFile = path.join(this.modelsDir, MODEL_FILES[modelId] || MODEL_FILES['whisper-base.en']);
+    if (!fs.existsSync(this.binaryPath) || !fs.existsSync(modelFile)) {
+      throw new Error(
+        `Local offline binary or model missing in ${this.modelsDir}. Click "Download whisper-cli + Model" in Privacy & Local AI settings.`
+      );
+    }
+    const { stdout } = await execFileAsync(
+      this.binaryPath,
+      ['-m', modelFile, '-f', wavPath, '--no-timestamps', '-nt'],
+      { windowsHide: true, timeout: 60_000 }
+    );
+    return stdout.trim();
+  }
+}
+
+module.exports = { LocalWhisperRunner, MODEL_FILES };

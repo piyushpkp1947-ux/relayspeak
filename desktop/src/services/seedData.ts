@@ -1,0 +1,251 @@
+import type { BootstrapPayload } from '../types/domain';
+
+export const AVAILABLE_MICROPHONES = [
+  { id: 'default', label: 'Default System Microphone (Realtek Array)' },
+  { id: 'usb-podcast', label: 'USB Desk Condenser Microphone' },
+  { id: 'bluetooth-headset', label: 'Wireless Headset Hands-Free Mic' },
+];
+
+export const SUPPORTED_LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'es', label: 'Spanish' },
+  { code: 'fr', label: 'French' },
+  { code: 'de', label: 'German' },
+  { code: 'hi', label: 'Hindi' },
+  { code: 'ja', label: 'Japanese' },
+  { code: 'pt', label: 'Portuguese' },
+  { code: 'ko', label: 'Korean' },
+  { code: 'zh', label: 'Mandarin Chinese' },
+  { code: 'ar', label: 'Arabic' },
+  { code: 'it', label: 'Italian' },
+  { code: 'nl', label: 'Dutch' },
+];
+
+export function createSeedPayload(): BootstrapPayload {
+  const now = Date.now();
+  const minsAgo = (m: number) => new Date(now - m * 60_000).toISOString();
+  const daysAgo = (d: number) => new Date(now - d * 86_400_000).toISOString();
+
+  return {
+    onboardingStep: 'complete',
+    settings: {
+      activeMicId: 'default',
+      launchAtLogin: false,
+      micOnlyWhileHolding: true,
+      sttEngine: 'local_whisper',
+      localModelId: 'whisper-base.en',
+      byokProvider: null,
+      byokKeyStored: false,
+      byokKeyLast4: '',
+      pushToTalkKeys: 'Ctrl+Win',
+      handsFreeKeys: 'Ctrl+Win+Space',
+      commandModeKeys: 'Ctrl+Win+Alt',
+      scratchpadKeys: 'Ctrl+Shift+Space',
+      commandModeEnabled: true,
+      cleanupIntensity: 'standard',
+      streamingInsertEnabled: true,
+      preserveMathAndCode: true,
+      autoLearnDictionary: true,
+      wasapiLoopbackEnabled: true,
+      suspendOverlayWhenIdle: true,
+      languages: ['en'],
+      terminalSafePaste: true,
+      restoreClipboard: true,
+      relayBarDock: 'bottom-center',
+    },
+    history: [
+      {
+        id: 'dic_01',
+        mode: 'dictation',
+        rawTranscript: 'hey team uh let us actually ship the windows onboarding flow on tuesday without any login gate',
+        cleanedTranscript: 'Hey team, let us ship the Windows onboarding flow on Tuesday without any login gate.',
+        targetAppProcess: 'Slack.exe',
+        styleApplied: 'casual',
+        engineUsed: 'local_whisper',
+        language: 'en',
+        wordCount: 16,
+        durationMs: 6800,
+        status: 'completed',
+        createdAt: minsAgo(4),
+      },
+      {
+        id: 'dic_02',
+        mode: 'dictation',
+        rawTranscript: 'please update the sqlite local recovery store so clips stay encrypted on disk',
+        cleanedTranscript: 'Please update the SQLite local_recovery_store so clips stay encrypted on disk.',
+        targetAppProcess: 'Code.exe',
+        styleApplied: 'technical',
+        engineUsed: 'local_whisper',
+        language: 'en',
+        wordCount: 13,
+        durationMs: 5200,
+        status: 'completed',
+        createdAt: minsAgo(28),
+      },
+      {
+        id: 'dic_03',
+        mode: 'dictation',
+        rawTranscript: 'unsaved audio buffer captured before shutdown',
+        cleanedTranscript: '',
+        targetAppProcess: 'Outlook.exe',
+        styleApplied: 'formal',
+        engineUsed: 'local_whisper',
+        language: 'en',
+        wordCount: 0,
+        durationMs: 9100,
+        status: 'interrupted',
+        hasEncryptedAudio: true,
+        createdAt: minsAgo(55),
+        recoveryNote: 'Encrypted local WAV/WebM audio clip ready (9.1s)',
+      },
+      {
+        id: 'dic_04',
+        mode: 'command',
+        rawTranscript: 'make this shorter and friendlier for an onboarding welcome note',
+        cleanedTranscript: 'Welcome aboard! Hold Ctrl+Win anywhere to turn natural speech into clean text in seconds.',
+        targetAppProcess: 'Notion.exe',
+        styleApplied: 'casual',
+        engineUsed: 'local_whisper',
+        language: 'en',
+        wordCount: 16,
+        durationMs: 4100,
+        status: 'completed',
+        createdAt: daysAgo(1),
+      },
+    ],
+    dictionary: [
+      {
+        id: 'dict_01',
+        term: 'whisper.cpp',
+        phoneticHint: 'whisper c p p',
+        source: 'manual',
+        isStarred: true,
+        createdAt: daysAgo(6),
+      },
+      {
+        id: 'dict_02',
+        term: 'WASAPI',
+        phoneticHint: 'wah sah pee',
+        source: 'auto_learned',
+        isStarred: true,
+        createdAt: daysAgo(3),
+      },
+      {
+        id: 'dict_03',
+        term: 'Playwright',
+        phoneticHint: 'play write',
+        source: 'manual',
+        isStarred: false,
+        createdAt: daysAgo(2),
+      },
+    ],
+    snippets: [
+      {
+        id: 'snip_01',
+        triggerPhrase: 'send booking link',
+        expansionText: 'Here is a link to pick a 25-minute slot on my calendar: https://cal.example.com/alex/intro',
+        createdAt: daysAgo(5),
+        updatedAt: daysAgo(5),
+      },
+      {
+        id: 'snip_02',
+        triggerPhrase: 'bug report template',
+        expansionText: 'Steps to reproduce:\n1. Open target app\n2. Hold global hotkey\nExpected: Cleaned text inserts at cursor\nActual:',
+        createdAt: daysAgo(2),
+        updatedAt: daysAgo(2),
+      },
+    ],
+    styles: [
+      {
+        id: 'sty_01',
+        appCategory: 'messaging',
+        appProcessPattern: 'Slack.exe, Teams.exe, Discord.exe',
+        tone: 'casual',
+        customInstructions: 'Keep sentences natural and concise without trailing stiffness.',
+      },
+      {
+        id: 'sty_02',
+        appCategory: 'email',
+        appProcessPattern: 'Outlook.exe, Thunderbird.exe',
+        tone: 'formal',
+        customInstructions: 'Use complete sentences, clear greeting/closing punctuation, and standard capitalization.',
+      },
+      {
+        id: 'sty_03',
+        appCategory: 'code',
+        appProcessPattern: 'Code.exe, WindowsTerminal.exe, Cursor.exe',
+        tone: 'technical',
+        customInstructions: 'Preserve exact identifiers, snake_case, camelCase, and CLI flags.',
+      },
+      {
+        id: 'sty_04',
+        appCategory: 'document',
+        appProcessPattern: 'Notion.exe, WINWORD.EXE',
+        tone: 'formal',
+        customInstructions: 'Structure clear paragraphs and clean bullet points when spoken as lists.',
+      },
+      {
+        id: 'sty_05',
+        appCategory: 'other',
+        appProcessPattern: '*',
+        tone: 'casual',
+        customInstructions: 'Balanced grammar and punctuation cleanup.',
+      },
+    ],
+    scratchpad: [
+      {
+        id: 'pad_01',
+        title: 'Sprint Launch Notes',
+        contentMarkdown:
+          '## Windows v0.1 Release Checklist\n- Verify global hotkey hooks do not steal focus from Outlook or VS Code.\n- Confirm local whisper.cpp model downloader works in 1 click.\n- Test WASAPI loopback meeting capture on USB and built-in speakers.',
+        tabOrder: 0,
+        updatedAt: minsAgo(20),
+        versions: [
+          {
+            id: 'ver_01',
+            savedAt: daysAgo(1),
+            contentMarkdown: '## Windows v0.1 Release Checklist\n- Wire SQLite state store and offline recovery.',
+          },
+        ],
+      },
+      {
+        id: 'pad_02',
+        title: 'Customer Interview Script',
+        contentMarkdown:
+          'Ask every participant:\n1. Where does keyboard typing slow you down most?\n2. What frustrates you in cloud-only voice tools?',
+        tabOrder: 1,
+        updatedAt: daysAgo(2),
+        versions: [],
+      },
+    ],
+    meetings: [
+      {
+        id: 'mtg_01',
+        title: 'Weekly Product & QA Sync',
+        startedAt: daysAgo(1),
+        endedAt: daysAgo(1),
+        status: 'ready',
+        transcriptSegments: [
+          {
+            id: 'seg_01',
+            speaker: 'You (Mic)',
+            timestamp: '00:00:12',
+            text: 'Let us confirm the Windows installer handles elevated apps cleanly by falling back to clipboard copy.',
+          },
+          {
+            id: 'seg_02',
+            speaker: 'System Audio (WASAPI Loopback)',
+            timestamp: '00:00:34',
+            text: 'Agreed. Let us also keep all dictation local in SQLite with zero login gates or telemetry.',
+          },
+        ],
+        summaryMd:
+          'Aligned on graceful UIPI clipboard fallback for elevated Windows apps and pure local-first SQLite architecture with zero cloud accounts required.',
+        actionItems: [
+          { id: 'act_01', owner: 'Alex', task: 'Add elevated-window warning banner after paste fallback', done: true },
+          { id: 'act_02', owner: 'Sam', task: 'Verify WASAPI loopback audio mixer stops cleanly on release', done: false },
+        ],
+      },
+    ],
+  };
+}

@@ -1,0 +1,389 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { dataLayer, type DownloadProgressEvent } from '../services/dataLayer';
+import type { RelayBarState } from '../components/ui/FloatingStatusBar';
+import type {
+  AppSettings,
+  BootstrapPayload,
+  ByokProvider,
+  DictationMode,
+  LocalModelId,
+  LocalRuntimeStatus,
+  StyleProfile,
+} from '../types/domain';
+
+export type AppRoute =
+  | 'home'
+  | 'history'
+  | 'dictionary'
+  | 'snippets'
+  | 'styles'
+  | 'scratchpad'
+  | 'notetaker'
+  | 'settings-general'
+  | 'settings-privacy';
+
+interface AppContextValue {
+  data: BootstrapPayload | null;
+  loading: boolean;
+  route: AppRoute;
+  setRoute: (r: AppRoute) => void;
+  relayBarState: RelayBarState;
+  setRelayBarState: (s: RelayBarState) => void;
+  relayBarMessage: string | undefined;
+  toast: { variant: 'info' | 'success' | 'warning' | 'error'; message: string } | null;
+  dismissToast: () => void;
+  showToast: (variant: 'info' | 'success' | 'warning' | 'error', message: string) => void;
+  setOnboardingStep: (step: BootstrapPayload['onboardingStep']) => Promise<void>;
+  runDictation: (input: {
+    rawText: string;
+    mode: DictationMode;
+    targetAppProcess: string;
+    selectedText?: string;
+    simulateDrop?: boolean;
+  }) => Promise<string | null>;
+  recoverEntry: (id: string) => Promise<void>;
+  deleteHistoryEntry: (id: string) => Promise<void>;
+  clearAllHistory: () => Promise<void>;
+  saveByokKey: (provider: ByokProvider, apiKey: string) => Promise<void>;
+  clearByokKey: () => Promise<void>;
+  addDictionaryTerm: (term: string, phoneticHint?: string) => Promise<void>;
+  learnTermsFromCorrection: (insertedText: string, editedText: string) => Promise<string[]>;
+  toggleDictionaryStar: (id: string) => Promise<void>;
+  deleteDictionaryTerm: (id: string) => Promise<void>;
+  saveSnippet: (input: { id?: string; triggerPhrase: string; expansionText: string }) => Promise<void>;
+  bulkImportSnippets: (rows: Array<{ triggerPhrase: string; expansionText: string }>) => Promise<{ inserted: number; skipped: number }>;
+  deleteSnippet: (id: string) => Promise<void>;
+  updateStyle: (profile: StyleProfile) => Promise<void>;
+  createScratchpadTab: () => Promise<string>;
+  saveScratchpadTab: (id: string, title: string, contentMarkdown: string, snapshot?: boolean) => Promise<void>;
+  deleteScratchpadTab: (id: string) => Promise<void>;
+  createMeetingRecording: (title: string, audioBytes?: Uint8Array) => Promise<void>;
+  toggleMeetingActionItem: (meetingId: string, itemId: string) => Promise<void>;
+  updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  getLocalRuntimeStatus: () => Promise<LocalRuntimeStatus>;
+  downloadLocalRuntime: (
+    modelId: LocalModelId,
+    onProgress?: (evt: DownloadProgressEvent) => void
+  ) => Promise<LocalRuntimeStatus>;
+  resetDemoData: () => Promise<void>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<BootstrapPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [route, setRoute] = useState<AppRoute>('home');
+  const [relayBarState, setRelayBarState] = useState<RelayBarState>('idle');
+  const [relayBarMessage, setRelayBarMessage] = useState<string | undefined>(undefined);
+  const [toast, setToast] = useState<AppContextValue['toast']>(null);
+
+  const showToast = useCallback(
+    (variant: 'info' | 'success' | 'warning' | 'error', message: string) => {
+      setToast({ variant, message });
+    },
+    []
+  );
+
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  useEffect(() => {
+    let mounted = true;
+    dataLayer.bootstrap().then((payload) => {
+      if (!mounted) return;
+      setData(payload);
+      setLoading(false);
+    });
+    const bridge = (
+      window as unknown as {
+        desktopBridge?: {
+          onNativeHotkey?: (cb: (evt: { action: string; state: string; combo: string }) => void) => () => void;
+          onNavigateRoute?: (cb: (r: AppRoute) => void) => () => void;
+          onAutoLearnedTerms?: (cb: (terms: string[]) => void) => () => void;
+        };
+      }
+    ).desktopBridge;
+    const unsubHotkey = bridge?.onNativeHotkey?.((evt) => {
+      if (evt.state === 'down') {
+        setRelayBarState('listening-waveform');
+        setRelayBarMessage(`Listening (${evt.combo})...`);
+      } else if (evt.state === 'up') {
+        setRelayBarState('idle');
+        setRelayBarMessage(undefined);
+      }
+    });
+    const unsubNav = bridge?.onNavigateRoute?.((targetRoute) => {
+      setRoute(targetRoute);
+    });
+    const unsubAutoLearn = bridge?.onAutoLearnedTerms?.((terms) => {
+      if (!terms || terms.length === 0) return;
+      void (async () => {
+        let updated = null;
+        for (const t of terms) {
+          try {
+            updated = await dataLayer.addDictionaryTerm({ term: t, source: 'auto_learned' });
+          } catch {
+            // already exists
+          }
+        }
+        if (updated) {
+          setData((prev) => (prev ? { ...prev, dictionary: updated } : prev));
+          showToast('info', `Auto-learned dictionary terms: ${terms.join(', ')}`);
+        }
+      })();
+    });
+    return () => {
+      mounted = false;
+      unsubHotkey?.();
+      unsubNav?.();
+      unsubAutoLearn?.();
+    };
+  }, [showToast]);
+
+  const setOnboardingStep = useCallback(async (step: BootstrapPayload['onboardingStep']) => {
+    await dataLayer.setOnboardingStep(step);
+    setData((prev) => (prev ? { ...prev, onboardingStep: step } : prev));
+  }, []);
+
+  const runDictation = useCallback(
+    async (input: {
+      rawText: string;
+      mode: DictationMode;
+      targetAppProcess: string;
+      selectedText?: string;
+      simulateDrop?: boolean;
+    }) => {
+      setRelayBarState('processing');
+      setRelayBarMessage('Cleaning & inserting...');
+      try {
+        const res = await dataLayer.dictate(input);
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                history: [res.entry, ...prev.history],
+              }
+            : prev
+        );
+        if (res.droppedToRecovery) {
+          setRelayBarState('idle');
+          setRelayBarMessage(undefined);
+          showToast(
+            'warning',
+            'Audio capture interrupted — encrypted raw clip saved locally for 1-click offline retry.'
+          );
+          return null;
+        }
+        if (input.targetAppProcess.toLowerCase().includes('admin')) {
+          showToast('warning', 'Elevated window detected — text copied to clipboard for manual paste.');
+        } else {
+          showToast('success', `Inserted ${res.entry.wordCount} words (${res.entry.styleApplied} style).`);
+        }
+        setRelayBarState('idle');
+        setRelayBarMessage(undefined);
+        return res.entry.cleanedTranscript;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Dictation failed';
+        setRelayBarState('error');
+        setRelayBarMessage(msg);
+        showToast('error', msg);
+        return null;
+      }
+    },
+    [showToast]
+  );
+
+  const recoverEntry = useCallback(async (id: string) => {
+    const res = await dataLayer.recoverInterruptedDictation(id);
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            history: prev.history.map((h) => (h.id === id ? { ...res.entry } : h)),
+          }
+        : prev
+    );
+    showToast('success', 'Recovered offline from encrypted audio clip into transcript history.');
+  }, [showToast]);
+
+  const deleteHistoryEntry = useCallback(async (id: string) => {
+    const history = await dataLayer.deleteHistoryEntry(id);
+    setData((prev) => (prev ? { ...prev, history } : prev));
+  }, []);
+
+  const clearAllHistory = useCallback(async () => {
+    const history = await dataLayer.clearAllHistory();
+    setData((prev) => (prev ? { ...prev, history } : prev));
+    showToast('success', 'Cleared all local SQLite dictation history.');
+  }, [showToast]);
+
+  const addDictionaryTerm = useCallback(async (term: string, phoneticHint?: string) => {
+    const dictionary = await dataLayer.addDictionaryTerm({ term, phoneticHint, source: 'manual' });
+    setData((prev) => (prev ? { ...prev, dictionary } : prev));
+    showToast('success', `Added "${term.trim()}" to dictionary.`);
+  }, [showToast]);
+
+  const learnTermsFromCorrection = useCallback(
+    async (insertedText: string, editedText: string) => {
+      const res = await dataLayer.learnTermsFromCorrection(insertedText, editedText);
+      setData((prev) => (prev ? { ...prev, dictionary: res.dictionary } : prev));
+      if (res.added.length > 0) {
+        showToast('success', `Auto-learned: ${res.added.join(', ')}`);
+      }
+      return res.added;
+    },
+    [showToast]
+  );
+
+  const toggleDictionaryStar = useCallback(async (id: string) => {
+    const dictionary = await dataLayer.toggleDictionaryStar(id);
+    setData((prev) => (prev ? { ...prev, dictionary } : prev));
+  }, []);
+
+  const deleteDictionaryTerm = useCallback(async (id: string) => {
+    const dictionary = await dataLayer.deleteDictionaryTerm(id);
+    setData((prev) => (prev ? { ...prev, dictionary } : prev));
+  }, []);
+
+  const saveSnippet = useCallback(
+    async (input: { id?: string; triggerPhrase: string; expansionText: string }) => {
+      const snippets = await dataLayer.saveSnippet(input);
+      setData((prev) => (prev ? { ...prev, snippets } : prev));
+      showToast('success', `Saved snippet "${input.triggerPhrase.trim()}".`);
+    },
+    [showToast]
+  );
+
+  const bulkImportSnippets = useCallback(
+    async (rows: Array<{ triggerPhrase: string; expansionText: string }>) => {
+      const res = await dataLayer.bulkImportSnippets(rows);
+      setData((prev) => (prev ? { ...prev, snippets: res.snippets } : prev));
+      showToast('success', `Imported ${res.inserted} snippets (${res.skipped} skipped).`);
+      return { inserted: res.inserted, skipped: res.skipped };
+    },
+    [showToast]
+  );
+
+  const deleteSnippet = useCallback(async (id: string) => {
+    const snippets = await dataLayer.deleteSnippet(id);
+    setData((prev) => (prev ? { ...prev, snippets } : prev));
+  }, []);
+
+  const updateStyle = useCallback(async (profile: StyleProfile) => {
+    const styles = await dataLayer.updateStyle(profile);
+    setData((prev) => (prev ? { ...prev, styles } : prev));
+    showToast('success', `Saved ${profile.appCategory} style profile.`);
+  }, [showToast]);
+
+  const createScratchpadTab = useCallback(async () => {
+    const res = await dataLayer.createScratchpadTab();
+    setData((prev) => (prev ? { ...prev, scratchpad: res.tabs } : prev));
+    return res.activeId;
+  }, []);
+
+  const saveScratchpadTab = useCallback(
+    async (id: string, title: string, contentMarkdown: string, snapshot = false) => {
+      const scratchpad = await dataLayer.saveScratchpadTab(id, title, contentMarkdown, snapshot);
+      setData((prev) => (prev ? { ...prev, scratchpad } : prev));
+      if (snapshot) showToast('success', 'Saved version snapshot.');
+    },
+    [showToast]
+  );
+
+  const deleteScratchpadTab = useCallback(async (id: string) => {
+    const scratchpad = await dataLayer.deleteScratchpadTab(id);
+    setData((prev) => (prev ? { ...prev, scratchpad } : prev));
+  }, []);
+
+  const createMeetingRecording = useCallback(async (title: string, audioBytes?: Uint8Array) => {
+    const meetings = await dataLayer.createMeetingRecording(title, audioBytes);
+    setData((prev) => (prev ? { ...prev, meetings } : prev));
+    showToast('success', 'Meeting saved locally with summary and action items.');
+  }, [showToast]);
+
+  const toggleMeetingActionItem = useCallback(async (meetingId: string, itemId: string) => {
+    const meetings = await dataLayer.toggleMeetingActionItem(meetingId, itemId);
+    setData((prev) => (prev ? { ...prev, meetings } : prev));
+  }, []);
+
+  const updateSettings = useCallback(async (patch: Partial<AppSettings>) => {
+    const settings = await dataLayer.updateSettings(patch);
+    setData((prev) => (prev ? { ...prev, settings } : prev));
+  }, []);
+
+  const saveByokKey = useCallback(async (provider: ByokProvider, apiKey: string) => {
+    const settings = await dataLayer.saveByokKey(provider, apiKey);
+    setData((prev) => (prev ? { ...prev, settings } : prev));
+    showToast('success', `Saved ${provider.toUpperCase()} API key to local Windows Credential Store.`);
+  }, [showToast]);
+
+  const clearByokKey = useCallback(async () => {
+    const settings = await dataLayer.clearByokKey();
+    setData((prev) => (prev ? { ...prev, settings } : prev));
+    showToast('info', 'Removed saved BYOK key and switched to Local Whisper.');
+  }, [showToast]);
+
+  const getLocalRuntimeStatus = useCallback(() => dataLayer.getLocalRuntimeStatus(), []);
+
+  const downloadLocalRuntime = useCallback(
+    (modelId: LocalModelId, onProgress?: (evt: DownloadProgressEvent) => void) =>
+      dataLayer.downloadLocalRuntime(modelId, onProgress),
+    []
+  );
+
+  const resetDemoData = useCallback(async () => {
+    const fresh = await dataLayer.resetDemoData();
+    setData(fresh);
+    setRoute('home');
+    showToast('info', 'Reset local SQLite demo workspace state.');
+  }, [showToast]);
+
+  return (
+    <AppContext.Provider
+      value={{
+        data,
+        loading,
+        route,
+        setRoute,
+        relayBarState,
+        setRelayBarState,
+        relayBarMessage,
+        toast,
+        dismissToast,
+        showToast,
+        setOnboardingStep,
+        runDictation,
+        recoverEntry,
+        deleteHistoryEntry,
+        clearAllHistory,
+        saveByokKey,
+        clearByokKey,
+        addDictionaryTerm,
+        learnTermsFromCorrection,
+        toggleDictionaryStar,
+        deleteDictionaryTerm,
+        saveSnippet,
+        bulkImportSnippets,
+        deleteSnippet,
+        updateStyle,
+        createScratchpadTab,
+        saveScratchpadTab,
+        deleteScratchpadTab,
+        createMeetingRecording,
+        toggleMeetingActionItem,
+        updateSettings,
+        getLocalRuntimeStatus,
+        downloadLocalRuntime,
+        resetDemoData,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useAppState(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useAppState must be used within AppProvider');
+  return ctx;
+}

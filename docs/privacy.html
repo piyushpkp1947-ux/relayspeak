@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Architecture — RelaySpeak</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container nav-inner">
+        <a class="brand" href="./index.html">
+          <img src="./favicon.svg" alt="RelaySpeak icon" />
+          <span>RelaySpeak</span>
+        </a>
+        <nav class="nav-links" aria-label="Privacy navigation">
+          <a href="./index.html">Home</a>
+          <a href="./terms.html">MIT License</a>
+          <a href="https://github.com/piyushpkp1947-ux/relayspeak">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="prose">
+      <h1>Privacy Architecture</h1>
+      <p>RelaySpeak is a local-first open-source Windows desktop application. There are no accounts, no analytics beacons, and no developer-operated backend servers.</p>
+
+      <h2>1. Zero Screen Capture</h2>
+      <p>Per-app tone profiles check only the foreground executable name and window title via Win32 APIs. No pixels, bitmaps, or desktop screenshots are ever recorded or read.</p>
+
+      <h2>2. On-Device Storage &amp; SQLite</h2>
+      <p>Dictation history, personal dictionary terms, voice snippets, style profiles, scratchpad notes, and meeting summaries are stored locally inside <code>%APPDATA%\RelaySpeak\relayspeak.db</code>.</p>
+
+      <h2>3. Encrypted Recovery &amp; BYOK Secrets</h2>
+      <ul>
+        <li>Buffered crash-recovery audio clips are encrypted with per-device <code>AES-256-GCM</code> keys.</li>
+        <li>Optional API keys (OpenAI, Deepgram, Groq) are sealed using Windows DPAPI via Electron <code>safeStorage</code> and sent only when you choose BYOK mode.</li>
+      </ul>
+
+      <h2>4. Microphone &amp; Startup Restraint</h2>
+      <p>Audio capture opens only when your hotkey is active. Windows login startup stays disabled unless explicitly enabled in Settings.</p>
+    </main>
+  </body>
+</html>

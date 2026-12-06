@@ -1,0 +1,89 @@
+{
+  "name": "relayspeak-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first privacy-focused Windows voice dictation and meeting notes suite",
+  "author": "RelaySpeak Contributors",
+  "license": "MIT",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5173",
+    "test": "node --test tests/local-runtime.test.mjs",
+    "pack:dir": "npm run build && electron-builder --win --x64 --dir",
+    "pack:win": "npm run build && electron-builder --win nsis portable --x64"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@radix-ui/react-switch": "^1.2.6",
+    "lucide-react": "^0.562.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.1.18",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12",
+    "tailwindcss": "^4.1.18",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  },
+  "build": {
+    "appId": "com.relayspeak.desktop",
+    "productName": "RelaySpeak",
+    "copyright": "Copyright © 2026 RelaySpeak Contributors",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "protocols": [
+      {
+        "name": "RelaySpeak",
+        "schemes": [
+          "relayspeak"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "RelaySpeak",
+      "uninstallDisplayName": "RelaySpeak"
+    },
+    "portable": {
+      "artifactName": "RelaySpeak-Portable-${version}-win-x64.${ext}"
+    }
+  }
+}

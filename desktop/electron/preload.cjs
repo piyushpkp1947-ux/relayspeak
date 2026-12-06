@@ -1,0 +1,52 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('desktopBridge', {
+  bootstrapLocalState: () => ipcRenderer.invoke('state:bootstrap'),
+  saveLocalState: (payload) => ipcRenderer.invoke('state:save', payload),
+  registerHotkeys: (combos) => ipcRenderer.invoke('hotkey:register', combos),
+  setLaunchAtLogin: (enabled) => ipcRenderer.invoke('os:set-launch-at-login', enabled),
+  getLaunchAtLogin: () => ipcRenderer.invoke('os:get-launch-at-login'),
+  checkMicPermission: () => ipcRenderer.invoke('audio:check-permission'),
+  saveRecoveryClip: (payload) => ipcRenderer.invoke('audio:save-recovery', payload),
+  listRecoveryClips: () => ipcRenderer.invoke('audio:list-recovery'),
+  retryRecoveryClip: (payload) => ipcRenderer.invoke('audio:retry-recovery', payload),
+  getByokStatus: (provider) => ipcRenderer.invoke('byok:get-status', provider),
+  setByokKey: (payload) => ipcRenderer.invoke('byok:set-key', payload),
+  clearByokKey: (provider) => ipcRenderer.invoke('byok:clear-key', provider),
+  transcribeByok: (payload) => ipcRenderer.invoke('byok:transcribe', payload),
+  getLocalSttStatus: () => ipcRenderer.invoke('stt:local-status'),
+  downloadLocalRuntime: (modelId) => ipcRenderer.invoke('stt:download-runtime', modelId),
+  onDownloadProgress: (listener) => {
+    const wrapped = (_evt, payload) => listener(payload);
+    ipcRenderer.on('stt:download-progress', wrapped);
+    return () => ipcRenderer.removeListener('stt:download-progress', wrapped);
+  },
+  transcribeOffline: (payload) => ipcRenderer.invoke('stt:local-transcribe', payload),
+  getForegroundApp: () => ipcRenderer.invoke('os:get-foreground-app'),
+  captureSelection: () => ipcRenderer.invoke('os:capture-selection'),
+  insertText: (payload) => ipcRenderer.invoke('os:insert-text', payload),
+  detectCorrections: (payload) => ipcRenderer.invoke('os:detect-corrections', payload),
+  checkClipboardCorrections: (lastText) =>
+    ipcRenderer.invoke('os:check-clipboard-corrections', lastText),
+  onAutoLearnedTerms: (listener) => {
+    const wrapped = (_evt, terms) => listener(terms);
+    ipcRenderer.on('dictionary:auto-learned', wrapped);
+    return () => ipcRenderer.removeListener('dictionary:auto-learned', wrapped);
+  },
+  listWasapiEndpoints: () => ipcRenderer.invoke('wasapi:list-endpoints'),
+  startWasapiMeeting: (payload) => ipcRenderer.invoke('wasapi:start-meeting', payload),
+  finishWasapiMeeting: (payload) => ipcRenderer.invoke('wasapi:finish-meeting', payload),
+  setOverlayDock: (dock) => ipcRenderer.invoke('overlay:set-dock', dock),
+  setOverlayState: (payload) => ipcRenderer.invoke('overlay:set-state', payload),
+  getMemoryMetrics: () => ipcRenderer.invoke('system:memory-metrics'),
+  onNativeHotkey: (listener) => {
+    const wrapped = (_evt, payload) => listener(payload);
+    ipcRenderer.on('hotkey:native-hook', wrapped);
+    return () => ipcRenderer.removeListener('hotkey:native-hook', wrapped);
+  },
+  onNavigateRoute: (listener) => {
+    const wrapped = (_evt, route) => listener(route);
+    ipcRenderer.on('nav:route', wrapped);
+    return () => ipcRenderer.removeListener('nav:route', wrapped);
+  },
+});

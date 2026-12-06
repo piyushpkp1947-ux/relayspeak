@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RelaySpeak — Local-First Windows Voice Dictation (MIT Open Source)</title>
+    <meta
+      name="description"
+      content="Free, open-source Windows voice dictation with built-in offline whisper.cpp downloader, optional own-key BYOK providers, WASAPI meeting notetaker, and zero login walls."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container nav-inner">
+        <a class="brand" href="./index.html">
+          <img src="./favicon.svg" alt="RelaySpeak icon" />
+          <span>RelaySpeak</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a class="hide-sm" href="#features">Features</a>
+          <a class="hide-sm" href="#architecture">Privacy &amp; Stack</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="https://github.com/piyushpkp1947-ux/relayspeak">GitHub</a>
+          <a class="btn btn-primary" href="https://github.com/piyushpkp1947-ux/relayspeak/releases/latest">
+            Download for Windows
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <span class="eyebrow">MIT Open Source · Windows Desktop · $0 Forever</span>
+            <h1>Private voice dictation that runs on your Windows PC.</h1>
+            <p class="lead">
+              Hold <span class="kbd">Ctrl+Win</span>, <span class="kbd">F8</span>, or <span class="kbd">Mouse4</span> to
+              dictate into any app. Powered locally by <strong>whisper.cpp</strong> (or your own API key), backed by
+              local SQLite storage with zero accounts, zero word limits, and zero screenshots.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="https://github.com/piyushpkp1947-ux/relayspeak/releases/latest">
+                Download Windows Installer (.exe)
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/piyushpkp1947-ux/relayspeak">
+                View Source on GitHub
+              </a>
+            </div>
+            <div class="hero-meta">
+              <span>No sign-up required</span>
+              <span>One-click whisper-cli + GGML installer</span>
+              <span>NSIS &amp; Portable .exe builds</span>
+            </div>
+          </div>
+          <div class="preview-frame">
+            <img
+              src="./relayspeak-preview.png"
+              alt="RelaySpeak Windows workspace showing local dictation history, live sandbox, and corner dock pill"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-header">
+            <h2>Built for speed, reliability, and total ownership</h2>
+            <p>
+              Everything—dictionary, snippets, per-app tone styles, scratchpad, and meeting notes—lives locally in SQLite on your machine.
+            </p>
+          </div>
+          <div class="grid-3">
+            <article class="card">
+              <h3>1-Click Offline Whisper Setup</h3>
+              <p>
+                Download <code>whisper-cli.exe</code> and <code>ggml-tiny.en.bin</code> or <code>ggml-base.en.bin</code>
+                straight inside Privacy &amp; Local AI Settings. Dictate indefinitely offline.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Bring Your Own Key (BYOK)</h3>
+              <p>
+                Prefer OpenAI Whisper, Deepgram Nova, or Groq? Store your API key inside Windows Credential Manager via
+                DPAPI encryption with direct device-to-provider requests.
+              </p>
+            </article>
+            <article class="card">
+              <h3>F1–F12 &amp; Mouse4/Mouse5 Hotkeys</h3>
+              <p>
+                Bind single function keys, side mouse buttons, or keyboard chords without focus stealing—and protect
+                VS Code, PowerShell, and terminals from accidental Enter submits.
+              </p>
+            </article>
+            <article class="card">
+              <h3>AES-256-GCM Crash Recovery</h3>
+              <p>
+                Audio frames buffer to an encrypted local store before insertion. If anything interrupts capture, recover
+                your transcript offline from History in one click.
+              </p>
+            </article>
+            <article class="card">
+              <h3>WASAPI Bot-Free Meeting Notetaker</h3>
+              <p>
+                Capture your microphone alongside Windows system speaker loopback using native Electron WASAPI loopback—no
+                meeting bot joins your call.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Auto-Learn Dictionary &amp; Literal Mode</h3>
+              <p>
+                Detects manual spelling fixes right after paste to grow your personal dictionary automatically, while
+                preserving LaTeX equations, CLI flags, and code identifiers.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture" class="section section-muted">
+        <div class="container">
+          <div class="section-header">
+            <h2>Auditable local architecture</h2>
+            <p>Inspect every line in <code>desktop/electron/</code>. Zero telemetry endpoints, zero billing tables.</p>
+          </div>
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>Local Implementation</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Workspace Persistence</td>
+                <td><code>node:sqlite</code> database (<code>relayspeak.db</code>) in Windows userData</td>
+              </tr>
+              <tr>
+                <td>Speech Recognition</td>
+                <td>Local <code>whisper-cli.exe</code> GGML models by default, optional DPAPI-encrypted BYOK</td>
+              </tr>
+              <tr>
+                <td>Active Window Context</td>
+                <td>Win32 foreground process name &amp; UIPI elevation check only—zero screen capture</td>
+              </tr>
+              <tr>
+                <td>Startup &amp; Mic Privacy</td>
+                <td>Mic hardware opens only while dictating; Windows Run-key startup is strict opt-in</td>
+              </tr>
+              <tr>
+                <td>License</td>
+                <td>MIT License · Automated Win64 NSIS &amp; Portable builds via GitHub Releases</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>RelaySpeak · MIT Open Source Windows Voice Dictation</span>
+        <div class="footer-links">
+          <a href="./privacy.html">Privacy Architecture</a>
+          <a href="./terms.html">MIT License</a>
+          <a href="https://github.com/piyushpkp1947-ux/relayspeak">Source Code</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
