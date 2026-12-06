@@ -18,9 +18,47 @@ class WasapiMeetingBridge {
   }
 
   async listAudioEndpoints() {
+    if (process.platform === 'darwin') {
+      try {
+        const { stdout } = await execFileAsync(
+          'system_profiler',
+          ['SPAudioDataType', '-json'],
+          { timeout: 4000 }
+        );
+        const parsed = JSON.parse(stdout || '{}');
+        const items = parsed?.SPAudioDataType?.[0]?._items || [];
+        const devices = items
+          .filter((x) => x && x._name)
+          .map((x, idx) => ({ id: `mac_audio_${idx}`, name: String(x._name), status: 'OK' }));
+        return {
+          captureDevices: devices.length > 0 ? devices : [{ id: 'default', name: 'CoreAudio Default Mic', status: 'OK' }],
+          loopbackReady: true,
+        };
+      } catch {
+        return { captureDevices: [{ id: 'default', name: 'CoreAudio Default Mic', status: 'OK' }], loopbackReady: true };
+      }
+    }
+
+    if (process.platform === 'linux') {
+      try {
+        const { stdout } = await execFileAsync('pactl', ['list', 'short', 'sources'], { timeout: 3000 });
+        const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
+        const devices = lines.map((line, idx) => {
+          const cols = line.split(/\s+/);
+          return { id: `linux_audio_${idx}`, name: cols[1] || `Source ${idx + 1}`, status: 'OK' };
+        });
+        return {
+          captureDevices: devices.length > 0 ? devices : [{ id: 'default', name: 'PulseAudio/PipeWire Default', status: 'OK' }],
+          loopbackReady: true,
+        };
+      } catch {
+        return { captureDevices: [{ id: 'default', name: 'PulseAudio/PipeWire Default', status: 'OK' }], loopbackReady: false };
+      }
+    }
+
     if (process.platform !== 'win32') {
       return {
-        captureDevices: [{ id: 'default', name: 'Default Microphone' }],
+        captureDevices: [{ id: 'default', name: 'Default Microphone', status: 'OK' }],
         loopbackReady: false,
       };
     }

@@ -1,6 +1,6 @@
 # RelaySpeak
 
-> Local-first, open-source Windows voice dictation powered by `whisper.cpp` (with optional DPAPI-protected BYOK providers). No accounts, no subscriptions, no screenshots, and zero word caps.
+> Local-first, open-source voice dictation for **Windows, macOS & Linux** (plus an installable **iOS/Android PWA Companion**) powered by `whisper.cpp`, zero-knowledge **AES-256-GCM** cross-device/team sync, and optional DPAPI/Keychain BYOK providers. Zero accounts, zero subscriptions, zero screenshots.
 
 ![RelaySpeak workspace preview](./docs/relayspeak-preview.png)
 
@@ -12,8 +12,10 @@
 - **Zero Screenshots & Mic-Only-On-Hold:** Active-window tone detection reads only the foreground process name/title (`desktop/electron/win32Bridge.cjs`). Audio capture opens only while holding your shortcut.
 - **F1–F12 & Mouse4/Mouse5 Hotkeys:** Global single-key function shortcuts, extra mouse side buttons, or standard chords with VS Code / PowerShell safe-paste protection.
 - **AES-256-GCM Encrypted Crash Recovery:** Interrupted recordings buffer safely to local encrypted storage for 1-click offline retry.
-- **WASAPI Bot-Free Meeting Notetaker:** Mixes Windows system audio loopback (`setDisplayMediaRequestHandler` `audio: 'loopback'`) + mic locally without any bot joining calls.
+- **WASAPI / CoreAudio / PipeWire Loopback Notetaker:** Capture system audio + mic locally without any bot joining calls.
 - **Post-Paste Auto-Learn Dictionary:** Watches post-paste edits locally to learn jargon, acronyms, and proper nouns automatically.
+- **Zero-Server E2EE Cross-Device & Team Sync:** Encrypt Dictionary, Snippets, Styles & Scratchpad with `PBKDF2-SHA256` + `AES-256-GCM` (`relayspeak-sync.rpack.enc`) and merge per record across Shared Folders (iCloud Drive, OneDrive, Dropbox, Syncthing), custom WebDAV/HTTP URLs, or one-click Team Packs.
+- **Installable iOS & Android PWA Companion:** Open `docs/companion.html` on iPhone Safari or Android Chrome ("Add to Home Screen") for voice capture and Web-Crypto-compatible `.rpack.enc` sync via Files / iCloud Drive.
 
 ## Quick Start (Development)
 
@@ -31,16 +33,16 @@ cd desktop
 npm run dev:electron
 ```
 
-## Packaging Windows Installers (`.exe`)
-
-Requires Windows (`win32`) with Node 22+:
+## Packaging Cross-Platform Installers
 
 ```bash
 cd desktop
-npm run pack:win
+npm run pack:win    # Windows Setup & Portable .exe
+npm run pack:mac    # macOS Universal DMG & ZIP (macOS host)
+npm run pack:linux  # Linux AppImage & deb (Linux host)
 ```
 
-Outputs NSIS installer (`RelaySpeak Setup <version>.exe`) and portable executable (`RelaySpeak <version>.exe`) under `desktop/release/`.
+Git tags matching `v*` automatically build and attach Windows, macOS, and Linux installers under GitHub Releases via `.github/workflows/release.yml`.
 
 ## GitHub Pages Landing Site
 

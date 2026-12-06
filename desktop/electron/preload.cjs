@@ -39,6 +39,12 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   setOverlayDock: (dock) => ipcRenderer.invoke('overlay:set-dock', dock),
   setOverlayState: (payload) => ipcRenderer.invoke('overlay:set-state', payload),
   getMemoryMetrics: () => ipcRenderer.invoke('system:memory-metrics'),
+  getSyncStatus: () => ipcRenderer.invoke('sync:status'),
+  configureSync: (patch) => ipcRenderer.invoke('sync:configure', patch),
+  pickSyncFolder: () => ipcRenderer.invoke('sync:pick-folder'),
+  syncNow: (localPayload) => ipcRenderer.invoke('sync:run-now', localPayload),
+  exportTeamPack: (payload) => ipcRenderer.invoke('sync:export-team-pack', payload),
+  importTeamPack: (payload) => ipcRenderer.invoke('sync:import-team-pack', payload),
   onNativeHotkey: (listener) => {
     const wrapped = (_evt, payload) => listener(payload);
     ipcRenderer.on('hotkey:native-hook', wrapped);

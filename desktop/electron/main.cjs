@@ -1,3 +1,4 @@
+const fs = require('node:fs');
 const path = require('node:path');
 const {
   app,
@@ -6,6 +7,7 @@ const {
   Tray,
   clipboard,
   desktopCapturer,
+  dialog,
   globalShortcut,
   ipcMain,
   nativeImage,
@@ -18,6 +20,7 @@ const { ByokCredentialStore, transcribeByokDirect } = require('./credentialStore
 const { LocalRecoveryStore } = require('./localRecoveryStore.cjs');
 const { LocalStateStore } = require('./localStateStore.cjs');
 const { LocalWhisperRunner } = require('./localWhisperRunner.cjs');
+const { SyncEngine, mergeWorkspacePayloads } = require('./syncEngine.cjs');
 const { WasapiMeetingBridge, extractLearnedDictionaryTerms } = require('./wasapiBridge.cjs');
 const { Win32InputHook } = require('./win32InputHook.cjs');
 const {
@@ -33,6 +36,7 @@ let stateStore = null;
 let recoveryStore = null;
 let credentialStore = null;
 let localWhisperRunner = null;
+let syncEngine = null;
 let wasapiBridge = null;
 let win32InputHook = null;
 let idleOverlayTimer = null;
@@ -435,6 +439,59 @@ function registerIpcHandlers() {
       overlaySuspended: !overlayWindow || overlayWindow.isDestroyed(),
     };
   });
+
+  ipcMain.handle('sync:status', () => syncEngine.getConfig());
+  ipcMain.handle('sync:configure', (_evt, patch) => syncEngine.configure(patch || {}));
+  ipcMain.handle('sync:pick-folder', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Shared Sync Folder (OneDrive, iCloud Drive, Dropbox, Syncthing)',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths?.[0]) return { canceled: true };
+    const cfg = syncEngine.configure({ folderPath: res.filePaths[0], mode: 'folder' });
+    return { canceled: false, config: cfg };
+  });
+
+  ipcMain.handle('sync:run-now', async (_evt, localPayload) => {
+    const payload = localPayload || stateStore?.loadPayload();
+    if (!payload) throw new Error('Workspace state is not initialized.');
+    const res = await syncEngine.syncNow(payload);
+    stateStore?.savePayload(res.merged);
+    return { ok: true, merged: res.merged, config: res.config };
+  });
+
+  ipcMain.handle('sync:export-team-pack', async (_evt, { localPayload, passphrase }) => {
+    const encrypted = Boolean(String(passphrase || '').trim());
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export Shared Dictionary, Snippets & Styles Pack',
+      defaultPath: encrypted ? 'relayspeak-team-pack.rpack.enc' : 'relayspeak-team-pack.json',
+      filters: [
+        { name: 'RelaySpeak Pack', extensions: encrypted ? ['enc'] : ['json'] },
+      ],
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+    const text = syncEngine.buildTeamPack(localPayload || stateStore?.loadPayload(), passphrase || '');
+    fs.writeFileSync(res.filePath, text, { mode: 0o600 });
+    return { canceled: false, filePath: res.filePath };
+  });
+
+  ipcMain.handle('sync:import-team-pack', async (_evt, { localPayload, passphrase }) => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import Team Dictionary, Snippets & Styles Pack',
+      properties: ['openFile'],
+      filters: [{ name: 'RelaySpeak Pack', extensions: ['json', 'enc'] }],
+    });
+    if (res.canceled || !res.filePaths?.[0]) return { canceled: true };
+    const raw = fs.readFileSync(res.filePaths[0], 'utf8');
+    const pack = syncEngine.parseTeamPack(raw, passphrase || '');
+    const merged = mergeWorkspacePayloads(
+      localPayload || stateStore?.loadPayload(),
+      { dictionary: pack.dictionary, snippets: pack.snippets, styles: pack.styles },
+      { syncHistory: false }
+    );
+    stateStore?.savePayload(merged);
+    return { canceled: false, merged };
+  });
 }
 
 app.whenReady().then(() => {
@@ -444,6 +501,7 @@ app.whenReady().then(() => {
   recoveryStore = new LocalRecoveryStore(userDataDir);
   credentialStore = new ByokCredentialStore(userDataDir, safeStorage);
   localWhisperRunner = new LocalWhisperRunner(userDataDir);
+  syncEngine = new SyncEngine(userDataDir, safeStorage);
   wasapiBridge = new WasapiMeetingBridge(userDataDir);
   win32InputHook = new Win32InputHook((evt) => {
     const ov = ensureOverlayWindow(true);

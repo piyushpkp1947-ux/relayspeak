@@ -9,6 +9,8 @@ import type {
   LocalModelId,
   LocalRuntimeStatus,
   StyleProfile,
+  SyncConfig,
+  SyncMode,
 } from '../types/domain';
 
 export type AppRoute =
@@ -65,6 +67,12 @@ interface AppContextValue {
     modelId: LocalModelId,
     onProgress?: (evt: DownloadProgressEvent) => void
   ) => Promise<LocalRuntimeStatus>;
+  getSyncStatus: () => Promise<SyncConfig>;
+  configureSync: (patch: { mode?: SyncMode; folderPath?: string; endpointUrl?: string; syncHistory?: boolean; passphrase?: string }) => Promise<SyncConfig>;
+  pickSyncFolder: () => Promise<SyncConfig | null>;
+  runSyncNow: () => Promise<SyncConfig>;
+  exportTeamPack: (passphrase?: string) => Promise<{ canceled: boolean; filePath?: string; json?: string }>;
+  importTeamPack: (passphrase?: string) => Promise<void>;
   resetDemoData: () => Promise<void>;
 }
 
@@ -331,6 +339,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const getSyncStatus = useCallback(() => dataLayer.getSyncStatus(), []);
+  const configureSync = useCallback(
+    async (patch: { mode?: SyncMode; folderPath?: string; endpointUrl?: string; syncHistory?: boolean; passphrase?: string }) => {
+      const cfg = await dataLayer.configureSync(patch);
+      showToast('success', 'Saved E2EE sync configuration locally.');
+      return cfg;
+    },
+    [showToast]
+  );
+  const pickSyncFolder = useCallback(async () => {
+    const res = await dataLayer.pickSyncFolder();
+    if (!res.canceled && res.config) {
+      showToast('success', `Selected sync folder: ${res.config.folderPath}`);
+      return res.config;
+    }
+    return null;
+  }, [showToast]);
+  const runSyncNow = useCallback(async () => {
+    const res = await dataLayer.syncNow();
+    setData(res.merged);
+    showToast('success', 'Encrypted E2EE sync completed cleanly.');
+    return res.config;
+  }, [showToast]);
+  const exportTeamPack = useCallback(
+    async (passphrase?: string) => {
+      const res = await dataLayer.exportTeamPack(passphrase);
+      if (!res.canceled) {
+        showToast('success', res.filePath ? `Exported team pack to ${res.filePath}` : 'Generated team pack.');
+      }
+      return res;
+    },
+    [showToast]
+  );
+  const importTeamPack = useCallback(
+    async (passphrase?: string) => {
+      const res = await dataLayer.importTeamPack(passphrase);
+      if (!res.canceled && res.merged) {
+        setData(res.merged);
+        showToast('success', 'Merged shared team dictionary, snippets, and styles.');
+      }
+    },
+    [showToast]
+  );
+
   const resetDemoData = useCallback(async () => {
     const fresh = await dataLayer.resetDemoData();
     setData(fresh);
@@ -374,6 +426,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         updateSettings,
         getLocalRuntimeStatus,
         downloadLocalRuntime,
+        getSyncStatus,
+        configureSync,
+        pickSyncFolder,
+        runSyncNow,
+        exportTeamPack,
+        importTeamPack,
         resetDemoData,
       }}
     >

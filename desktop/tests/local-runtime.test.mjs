@@ -12,6 +12,7 @@ const { LocalRecoveryStore } = require('../electron/localRecoveryStore.cjs');
 const { LocalStateStore } = require('../electron/localStateStore.cjs');
 const { ByokCredentialStore } = require('../electron/credentialStore.cjs');
 const { LocalWhisperRunner } = require('../electron/localWhisperRunner.cjs');
+const { SyncEngine, encryptSyncBundle, decryptSyncBundle, mergeWorkspacePayloads } = require('../electron/syncEngine.cjs');
 const { VK_MAP, parseHotkeyToVirtualKeys } = require('../electron/win32InputHook.cjs');
 const { WasapiMeetingBridge, extractLearnedDictionaryTerms } = require('../electron/wasapiBridge.cjs');
 
@@ -109,15 +110,20 @@ test('LocalWhisperRunner downloads and extracts whisper-cli.exe + ggml model off
   const fixtureDir = path.join(tmpDir, 'fixtures');
   const stageDir = path.join(fixtureDir, 'bin_stage');
   fs.mkdirSync(stageDir, { recursive: true });
-  const fakeExePath = path.join(stageDir, 'whisper-cli.exe');
+  const fakeExeName = process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli';
+  const fakeExePath = path.join(stageDir, fakeExeName);
   const zipPath = path.join(fixtureDir, 'whisper-bin-x64.zip');
   fs.writeFileSync(fakeExePath, 'MZ_MOCK_WHISPER_CLI');
-  execFileSync('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('${stageDir.replace(/'/g, "''")}', '${zipPath.replace(/'/g, "''")}')`,
-  ]);
+  if (process.platform === 'win32') {
+    execFileSync('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('${stageDir.replace(/'/g, "''")}', '${zipPath.replace(/'/g, "''")}')`,
+    ]);
+  } else {
+    execFileSync('zip', ['-j', zipPath, fakeExePath]);
+  }
   const zipBytes = fs.readFileSync(zipPath);
   const modelBytes = Buffer.from('GGML_MOCK_MODEL_WEIGHTS');
 
@@ -188,6 +194,64 @@ test('WasapiMeetingBridge persists meeting clips and extractLearnedDictionaryTer
     assert.ok(learned.includes('Supabase'));
     assert.ok(learned.includes('RLS'));
     assert.ok(learned.includes('PostgREST'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('SyncEngine encrypts bundles with PBKDF2+AES-256-GCM and merges multi-device workspaces cleanly', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-sync-'));
+  const devADir = path.join(tmpDir, 'deviceA');
+  const devBDir = path.join(tmpDir, 'deviceB');
+  const sharedFolder = path.join(tmpDir, 'shared_icloud');
+  try {
+    const syncA = new SyncEngine(devADir, null);
+    const syncB = new SyncEngine(devBDir, null);
+    syncA.configure({ mode: 'folder', folderPath: sharedFolder, passphrase: 'team-secret-pass' });
+    syncB.configure({ mode: 'folder', folderPath: sharedFolder, passphrase: 'team-secret-pass' });
+
+    const payloadA = {
+      dictionary: [{ id: 'd1', term: 'PostgreSQL', createdAt: '2026-01-01T10:00:00.000Z' }],
+      snippets: [{ id: 's1', triggerPhrase: 'sig', expansionText: 'Best, Windows', updatedAt: '2026-01-01T10:00:00.000Z' }],
+      styles: [],
+      scratchpad: [],
+      history: [],
+      meetings: [],
+    };
+    await syncA.syncNow(payloadA);
+
+    const payloadB = {
+      dictionary: [{ id: 'd2', term: 'CoreAudio', createdAt: '2026-01-01T10:05:00.000Z' }],
+      snippets: [{ id: 's1', triggerPhrase: 'sig', expansionText: 'Best, MacBook', updatedAt: '2026-01-01T10:05:00.000Z' }],
+      styles: [],
+      scratchpad: [],
+      history: [],
+      meetings: [],
+    };
+    const resB = await syncB.syncNow(payloadB);
+    assert.equal(resB.merged.dictionary.length, 2);
+    assert.equal(resB.merged.snippets.find((s) => s.id === 's1').expansionText, 'Best, MacBook');
+
+    const bundleRaw = fs.readFileSync(path.join(sharedFolder, 'relayspeak-sync.rpack.enc'), 'utf8');
+    assert.equal(bundleRaw.includes('PostgreSQL'), false);
+    const decrypted = decryptSyncBundle(bundleRaw, 'team-secret-pass');
+    assert.equal(decrypted.dictionary.length, 2);
+
+    const packJson = syncA.buildTeamPack(resB.merged, 'pack-key');
+    const parsedPack = syncB.parseTeamPack(packJson, 'pack-key');
+    assert.equal(parsedPack.type, 'relayspeak-team-pack');
+    assert.equal(parsedPack.dictionary.length, 2);
+
+    // Ensure tombstone removes older deleted entry across merge
+    const mergedWithDelete = mergeWorkspacePayloads(
+      { ...resB.merged, tombstones: { d1: '2026-01-02T00:00:00.000Z' } },
+      payloadA,
+      { syncHistory: false }
+    );
+    assert.equal(mergedWithDelete.dictionary.some((d) => d.id === 'd1'), false);
+
+    // Ensure raw encryptSyncBundle rejects weak short passphrase
+    assert.throws(() => encryptSyncBundle({}, '123'), /at least 6/i);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -11,6 +11,12 @@ const TERMINAL_PROCESSES = new Set([
   'warp',
   'mintty',
   'wezterm-gui',
+  'terminal',
+  'iterm2',
+  'alacritty',
+  'kitty',
+  'gnome-terminal',
+  'konsole',
 ]);
 
 const FOREGROUND_SCRIPT = `
@@ -49,7 +55,6 @@ public static class Win32Focus {
                 CloseHandle(token);
             }
         } catch {
-            // Access denied on elevated process implies UIPI elevation
             elevated = true;
         }
         string safeTitle = sb.ToString().Replace("\\\\", "\\\\\\\\").Replace("\\"", "\\\\\\"");
@@ -72,29 +77,87 @@ async function runPowerShell(script) {
 }
 
 async function getForegroundWindowInfo() {
-  if (process.platform !== 'win32') {
-    return { processName: 'Unknown', windowTitle: '', isElevated: false };
+  if (process.platform === 'win32') {
+    try {
+      const raw = await runPowerShell(FOREGROUND_SCRIPT);
+      return JSON.parse(raw);
+    } catch {
+      return { processName: 'Unknown', windowTitle: '', isElevated: false };
+    }
   }
-  try {
-    const raw = await runPowerShell(FOREGROUND_SCRIPT);
-    return JSON.parse(raw);
-  } catch {
-    return { processName: 'Unknown', windowTitle: '', isElevated: false };
+
+  if (process.platform === 'darwin') {
+    try {
+      const script =
+        'tell application "System Events" to get {name of first application process whose frontmost is true, name of front window of (first application process whose frontmost is true)}';
+      const { stdout } = await execFileAsync('osascript', ['-e', script], { timeout: 3000 });
+      const [procName = 'Unknown', windowTitle = ''] = stdout.trim().split(', ');
+      return { processName: procName, windowTitle, isElevated: false };
+    } catch {
+      try {
+        const { stdout } = await execFileAsync(
+          'osascript',
+          ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'],
+          { timeout: 3000 }
+        );
+        return { processName: stdout.trim() || 'Unknown', windowTitle: '', isElevated: false };
+      } catch {
+        return { processName: 'Unknown', windowTitle: '', isElevated: false };
+      }
+    }
   }
+
+  if (process.platform === 'linux') {
+    try {
+      const { stdout: winId } = await execFileAsync('xdotool', ['getactivewindow'], { timeout: 2000 });
+      const { stdout: title } = await execFileAsync('xdotool', ['getwindowname', winId.trim()], { timeout: 2000 });
+      const { stdout: pid } = await execFileAsync('xdotool', ['getwindowpid', winId.trim()], { timeout: 2000 });
+      const { stdout: procName } = await execFileAsync('ps', ['-p', pid.trim(), '-o', 'comm='], { timeout: 2000 });
+      return { processName: procName.trim() || 'Unknown', windowTitle: title.trim(), isElevated: false };
+    } catch {
+      return { processName: 'Unknown', windowTitle: '', isElevated: false };
+    }
+  }
+
+  return { processName: 'Unknown', windowTitle: '', isElevated: false };
 }
 
 async function sendShortcutKeys(keysExpression) {
-  const escaped = keysExpression.replace(/'/g, "''");
-  const script = `
+  if (process.platform === 'win32') {
+    const escaped = keysExpression.replace(/'/g, "''");
+    const script = `
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.SendKeys]::SendWait('${escaped}')
 `;
-  await runPowerShell(script);
+    await runPowerShell(script);
+    return;
+  }
+
+  if (process.platform === 'darwin') {
+    const isCopy = keysExpression === '^c';
+    const keyChar = isCopy ? 'c' : 'v';
+    await execFileAsync(
+      'osascript',
+      ['-e', `tell application "System Events" to keystroke "${keyChar}" using command down`],
+      { timeout: 3000 }
+    );
+    return;
+  }
+
+  if (process.platform === 'linux') {
+    const xKey =
+      keysExpression === '+{INSERT}'
+        ? 'shift+Insert'
+        : keysExpression === '^c'
+        ? 'ctrl+c'
+        : 'ctrl+v';
+    await execFileAsync('xdotool', ['key', '--clearmodifiers', xKey], { timeout: 3000 });
+  }
 }
 
 async function insertTextIntoActiveWindow({ clipboard, text, restoreClipboard = true, terminalSafe = true }) {
   const fg = await getForegroundWindowInfo();
-  const baseProc = (fg.processName || '').replace(/\.exe$/i, '').toLowerCase();
+  const baseProc = (fg.processName || '').replace(/\.exe$|\.app$/i, '').toLowerCase();
   const isTerminal = TERMINAL_PROCESSES.has(baseProc);
   const safeText = terminalSafe && isTerminal ? text.replace(/[\r\n]+$/g, '') : text;
 
@@ -106,7 +169,7 @@ async function insertTextIntoActiveWindow({ clipboard, text, restoreClipboard = 
   }
 
   try {
-    await sendShortcutKeys(isTerminal ? '+{INSERT}' : '^v');
+    await sendShortcutKeys(isTerminal && process.platform !== 'darwin' ? '+{INSERT}' : '^v');
     if (restoreClipboard) {
       setTimeout(() => {
         try {
@@ -116,7 +179,13 @@ async function insertTextIntoActiveWindow({ clipboard, text, restoreClipboard = 
         }
       }, 180);
     }
-    return { inserted: true, method: isTerminal ? 'shift-insert' : 'ctrl-v', target: fg };
+    const method =
+      process.platform === 'darwin'
+        ? 'cmd-v'
+        : isTerminal
+        ? 'shift-insert'
+        : 'ctrl-v';
+    return { inserted: true, method, target: fg };
   } catch {
     return { inserted: false, method: 'clipboard-fallback-error', target: fg };
   }

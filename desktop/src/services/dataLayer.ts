@@ -16,6 +16,8 @@ import type {
   Snippet,
   SttEngineMode,
   StyleProfile,
+  SyncConfig,
+  SyncMode,
 } from '../types/domain';
 
 export interface DownloadProgressEvent {
@@ -44,6 +46,12 @@ interface DesktopBridgeApi {
   finishWasapiMeeting?: (payload: { meetingId: string; buffer?: Uint8Array }) => Promise<{ filePath: string; byteLength: number }>;
   setOverlayDock?: (dock: RelayBarDockPosition) => Promise<{ dock: RelayBarDockPosition; hiddenWhenIdle: boolean }>;
   getMemoryMetrics?: () => Promise<{ totalWorkingSetMb: number; overlaySuspended: boolean }>;
+  getSyncStatus?: () => Promise<SyncConfig>;
+  configureSync?: (patch: { mode?: SyncMode; folderPath?: string; endpointUrl?: string; syncHistory?: boolean; passphrase?: string }) => Promise<SyncConfig>;
+  pickSyncFolder?: () => Promise<{ canceled: boolean; config?: SyncConfig }>;
+  syncNow?: (localPayload: BootstrapPayload) => Promise<{ ok: boolean; merged: BootstrapPayload; config: SyncConfig }>;
+  exportTeamPack?: (payload: { localPayload: BootstrapPayload; passphrase?: string }) => Promise<{ canceled: boolean; filePath?: string }>;
+  importTeamPack?: (payload: { localPayload: BootstrapPayload; passphrase?: string }) => Promise<{ canceled: boolean; merged?: BootstrapPayload }>;
 }
 
 function getDesktopBridge(): DesktopBridgeApi | undefined {
@@ -52,6 +60,7 @@ function getDesktopBridge(): DesktopBridgeApi | undefined {
 }
 
 const STORAGE_KEY = 'relayspeak_local_state_v2';
+const SYNC_STORAGE_KEY = 'relayspeak_sync_config_v1';
 const BYOK_SESSION_KEY = 'relayspeak_byok_session_v2';
 
 function normalizeDock(raw: unknown): RelayBarDockPosition {
@@ -685,5 +694,121 @@ export const dataLayer = {
     };
     onProgress?.({ stage: 'done', percent: 100, message: `Installed whisper-cli.exe + ${modelId}` });
     return ready;
+  },
+
+  async getSyncStatus(): Promise<SyncConfig> {
+    const bridge = getDesktopBridge();
+    if (bridge?.getSyncStatus) {
+      return bridge.getSyncStatus();
+    }
+    try {
+      const raw = window.localStorage.getItem(SYNC_STORAGE_KEY);
+      if (raw) return JSON.parse(raw) as SyncConfig;
+    } catch {
+      // ignore
+    }
+    return {
+      mode: 'off',
+      folderPath: '',
+      endpointUrl: '',
+      syncHistory: false,
+      passphraseStored: false,
+      lastSyncedAt: null,
+      deviceId: 'browser_preview',
+    };
+  },
+
+  async configureSync(patch: {
+    mode?: SyncMode;
+    folderPath?: string;
+    endpointUrl?: string;
+    syncHistory?: boolean;
+    passphrase?: string;
+  }): Promise<SyncConfig> {
+    const bridge = getDesktopBridge();
+    if (bridge?.configureSync) {
+      return bridge.configureSync(patch);
+    }
+    const cur = await this.getSyncStatus();
+    const next: SyncConfig = {
+      ...cur,
+      mode: patch.mode ?? cur.mode,
+      folderPath: patch.folderPath ?? cur.folderPath,
+      endpointUrl: patch.endpointUrl ?? cur.endpointUrl,
+      syncHistory: patch.syncHistory ?? cur.syncHistory,
+      passphraseStored: Boolean(patch.passphrase) || cur.passphraseStored,
+    };
+    try {
+      window.localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    return next;
+  },
+
+  async pickSyncFolder(): Promise<{ canceled: boolean; config?: SyncConfig }> {
+    const bridge = getDesktopBridge();
+    if (bridge?.pickSyncFolder) {
+      return bridge.pickSyncFolder();
+    }
+    const config = await this.configureSync({
+      mode: 'folder',
+      folderPath: '~/OneDrive/RelaySpeak-Sync',
+    });
+    return { canceled: false, config };
+  },
+
+  async syncNow(): Promise<{ merged: BootstrapPayload; config: SyncConfig }> {
+    const store = readStore();
+    const bridge = getDesktopBridge();
+    if (bridge?.syncNow) {
+      const res = await bridge.syncNow(store);
+      writeStore(res.merged);
+      return { merged: res.merged, config: res.config };
+    }
+    const cur = await this.getSyncStatus();
+    if (cur.mode === 'off') {
+      throw new Error('Enable Shared Folder or WebDAV Sync first.');
+    }
+    if (!cur.passphraseStored) {
+      throw new Error('Set an encryption passphrase before syncing.');
+    }
+    const config: SyncConfig = { ...cur, lastSyncedAt: new Date().toISOString() };
+    try {
+      window.localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(config));
+    } catch {
+      // ignore
+    }
+    return { merged: store, config };
+  },
+
+  async exportTeamPack(passphrase?: string): Promise<{ canceled: boolean; filePath?: string; json?: string }> {
+    const store = readStore();
+    const bridge = getDesktopBridge();
+    if (bridge?.exportTeamPack) {
+      return bridge.exportTeamPack({ localPayload: store, passphrase });
+    }
+    const pack = {
+      type: 'relayspeak-team-pack',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      dictionary: store.dictionary,
+      snippets: store.snippets,
+      styles: store.styles,
+    };
+    return { canceled: false, json: JSON.stringify(pack, null, 2) };
+  },
+
+  async importTeamPack(passphrase?: string): Promise<{ canceled: boolean; merged?: BootstrapPayload }> {
+    const store = readStore();
+    const bridge = getDesktopBridge();
+    if (bridge?.importTeamPack) {
+      const res = await bridge.importTeamPack({ localPayload: store, passphrase });
+      if (!res.canceled && res.merged) {
+        writeStore(res.merged);
+      }
+      return res;
+    }
+    return { canceled: false, merged: store };
   },
 };

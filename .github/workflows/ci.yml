@@ -7,7 +7,11 @@ on:
 
 jobs:
   desktop:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: desktop
@@ -27,11 +31,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify static GitHub Pages files
+      - name: Verify static GitHub Pages & Mobile PWA files
         run: |
           test -f docs/index.html
           test -f docs/styles.css
           test -f docs/privacy.html
           test -f docs/terms.html
+          test -f docs/companion.html
+          test -f docs/companion.js
+          test -f docs/manifest.webmanifest
           test -f docs/favicon.svg
           test -f docs/relayspeak-preview.png

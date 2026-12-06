@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#9a3412" />
+    <title>RelaySpeak Companion (iOS &amp; Android PWA)</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .pwa-shell { max-width: 720px; margin: 24px auto; padding: 0 18px 64px; }
+      .pwa-field { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: inherit; background: var(--bg); color: var(--ink); }
+      .pwa-stack { display: flex; flex-direction: column; gap: 16px; }
+      .pwa-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+      .pwa-badge { font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+      .pwa-status { padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); border: 1px solid var(--border); font-size: 0.88rem; }
+    </style>
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container nav-inner">
+        <a class="brand" href="./index.html">
+          <img src="./favicon.svg" alt="RelaySpeak icon" />
+          <span>RelaySpeak Companion</span>
+        </a>
+        <nav class="nav-links" aria-label="Companion navigation">
+          <a href="./index.html">Desktop Downloads</a>
+          <a href="./privacy.html">Privacy</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="pwa-shell pwa-stack">
+      <div class="card pwa-stack">
+        <div>
+          <span class="eyebrow">iOS Safari &amp; Android PWA · Add to Home Screen</span>
+          <h1 style="margin: 10px 0 6px; font-size: 1.5rem;">Mobile Dictation &amp; E2EE Sync</h1>
+          <p style="margin: 0; color: var(--muted); font-size: 0.92rem;">
+            Dictate using live browser voice or your own OpenAI/Groq API key, apply your desktop Dictionary &amp; Snippets, and sync encrypted <code>relayspeak-sync.rpack.enc</code> bundles through iCloud Drive or OneDrive.
+          </p>
+        </div>
+
+        <div class="pwa-row">
+          <button id="btn-mic" class="btn btn-primary" type="button">Start Voice Capture</button>
+          <button id="btn-copy" class="btn btn-secondary" type="button">Copy Cleaned Text</button>
+          <span id="mic-state" class="pwa-badge">Ready</span>
+        </div>
+
+        <textarea
+          id="dictation-output"
+          class="pwa-field"
+          rows="5"
+          aria-label="Mobile dictated output"
+          placeholder="Tap Start Voice Capture or paste speech text here..."
+        ></textarea>
+
+        <div class="pwa-row" style="justify-content: space-between;">
+          <button id="btn-clean" class="btn btn-secondary" type="button">Apply Dictionary &amp; Snippets</button>
+          <span id="dict-count" class="pwa-badge">0 dictionary rules · 0 snippets loaded</span>
+        </div>
+      </div>
+
+      <div class="card pwa-stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Encrypted Cross-Device Sync (<code>relayspeak-sync.rpack.enc</code>)</h2>
+        <p style="margin: 0; color: var(--muted); font-size: 0.9rem;">
+          Uses identical <code>PBKDF2-SHA256</code> + <code>AES-256-GCM</code> cryptography as RelaySpeak desktop on Windows, macOS, and Linux. Open your bundle directly from iPhone Files / iCloud Drive / Google Drive.
+        </p>
+
+        <label style="font-size: 0.85rem; font-weight: 600;">
+          E2EE Passphrase
+          <input id="sync-passphrase" class="pwa-field" type="password" placeholder="Enter your desktop sync passphrase..." />
+        </label>
+
+        <div class="pwa-row">
+          <label class="btn btn-secondary" style="cursor: pointer;">
+            Import .rpack.enc Bundle
+            <input id="import-bundle-file" type="file" accept=".enc,.json" style="display: none;" />
+          </label>
+          <button id="btn-export-bundle" class="btn btn-secondary" type="button">Export Encrypted Bundle</button>
+        </div>
+
+        <div id="sync-status" class="pwa-status" hidden></div>
+      </div>
+
+      <div class="card pwa-stack">
+        <h2 style="margin: 0; font-size: 1.1rem;">Optional Mobile BYOK Key (OpenAI / Groq Whisper)</h2>
+        <p style="margin: 0; color: var(--muted); font-size: 0.88rem;">
+          Browser SpeechRecognition works on Chrome &amp; iOS Safari when supported; optionally paste your own API key (kept only in this device&apos;s browser storage) for direct Whisper transcription of recorded audio clips.
+        </p>
+        <div class="pwa-row">
+          <input id="mobile-byok-key" class="pwa-field" style="flex: 1;" type="password" placeholder="sk-... or gsk_... (optional)" />
+          <button id="btn-save-byok" class="btn btn-secondary" type="button">Save on Device</button>
+        </div>
+      </div>
+    </main>
+
+    <script src="./companion.js"></script>
+  </body>
+</html>

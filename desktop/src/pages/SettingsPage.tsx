@@ -1,5 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, Cpu, Download, KeyRound, Mic, Shield, Sparkles, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  Cpu,
+  Download,
+  FolderSync,
+  KeyRound,
+  Mic,
+  RefreshCw,
+  Shield,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { AVAILABLE_MICROPHONES, SUPPORTED_LANGUAGES } from '../services/seedData';
 import type { DownloadProgressEvent } from '../services/dataLayer';
 import { useAppState } from '../hooks/useAppState';
@@ -15,6 +27,8 @@ import type {
   LocalRuntimeStatus,
   RelayBarDockPosition,
   SttEngineMode,
+  SyncConfig,
+  SyncMode,
 } from '../types/domain';
 
 export interface SettingsPageProps {
@@ -32,6 +46,12 @@ export function SettingsPage({ section }: SettingsPageProps) {
     clearAllHistory,
     getLocalRuntimeStatus,
     downloadLocalRuntime,
+    getSyncStatus,
+    configureSync,
+    pickSyncFolder,
+    runSyncNow,
+    exportTeamPack,
+    importTeamPack,
     learnTermsFromCorrection,
     resetDemoData,
     showToast,
@@ -43,16 +63,26 @@ export function SettingsPage({ section }: SettingsPageProps) {
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgressEvent | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [syncConfig, setSyncConfig] = useState<SyncConfig | null>(null);
+  const [syncPassphrase, setSyncPassphrase] = useState('');
+  const [syncEndpointInput, setSyncEndpointInput] = useState('');
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     void getLocalRuntimeStatus().then((status) => {
       if (active) setRuntimeStatus(status);
     });
+    void getSyncStatus().then((cfg) => {
+      if (active) {
+        setSyncConfig(cfg);
+        setSyncEndpointInput(cfg.endpointUrl || '');
+      }
+    });
     return () => {
       active = false;
     };
-  }, [getLocalRuntimeStatus]);
+  }, [getLocalRuntimeStatus, getSyncStatus]);
 
   if (!data) return null;
 
@@ -523,6 +553,142 @@ export function SettingsPage({ section }: SettingsPageProps) {
               <Button variant="ghost" size="sm" onClick={() => void resetDemoData()}>
                 Reset local demo state
               </Button>
+            </div>
+          </DataCard>
+
+          <DataCard
+            title="Cross-Device & Team E2EE Sync (Zero Server)"
+            subtitle="Sync encrypted Dictionary, Snippets, Styles & Scratchpad across Windows, macOS, Linux, and iOS/Android via iCloud Drive, OneDrive, Dropbox, Syncthing, or WebDAV"
+            badge={<FolderSync className="h-4 w-4 text-accent" aria-hidden="true" />}
+          >
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label htmlFor="sync-mode-select" className="text-xs font-medium text-muted">
+                    Sync transport
+                  </label>
+                  <select
+                    id="sync-mode-select"
+                    value={syncConfig?.mode || 'off'}
+                    onChange={(e) =>
+                      void configureSync({ mode: e.target.value as SyncMode }).then(setSyncConfig)
+                    }
+                    className="w-full rounded-md border border-border-input bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <option value="off">Off (Device-only SQLite)</option>
+                    <option value="folder">Shared Folder (iCloud / OneDrive / Dropbox / Syncthing)</option>
+                    <option value="webdav">Custom WebDAV / Private HTTP URL</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="sync-passphrase" className="text-xs font-medium text-muted">
+                    E2EE Sync Passphrase {syncConfig?.passphraseStored ? '(Stored via OS Vault)' : '(PBKDF2 + AES-256-GCM)'}
+                  </label>
+                  <input
+                    id="sync-passphrase"
+                    type="password"
+                    placeholder="Min 6 characters..."
+                    value={syncPassphrase}
+                    onChange={(e) => setSyncPassphrase(e.target.value)}
+                    className="w-full rounded-md border border-border-input bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                  />
+                </div>
+              </div>
+
+              {syncConfig?.mode === 'folder' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-3 text-xs">
+                  <span className="truncate font-mono text-text">
+                    Folder: {syncConfig.folderPath || 'Not chosen yet'}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void pickSyncFolder().then((cfg) => {
+                        if (cfg) setSyncConfig(cfg);
+                      })
+                    }
+                  >
+                    Choose Sync Folder
+                  </Button>
+                </div>
+              )}
+
+              {syncConfig?.mode === 'webdav' && (
+                <div className="space-y-1">
+                  <label htmlFor="sync-webdav-url" className="text-xs font-medium text-muted">
+                    WebDAV / HTTP Bundle URL
+                  </label>
+                  <input
+                    id="sync-webdav-url"
+                    type="url"
+                    placeholder="https://cloud.example.com/remote.php/dav/files/user/relayspeak-sync.rpack.enc"
+                    value={syncEndpointInput}
+                    onChange={(e) => setSyncEndpointInput(e.target.value)}
+                    className="w-full rounded-md border border-border-input bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                  />
+                </div>
+              )}
+
+              <ToggleSwitch
+                label="Include dictation & meeting history in encrypted sync"
+                description="Off by default so only Dictionary, Snippets, Styles & Scratchpad sync across devices."
+                checked={Boolean(syncConfig?.syncHistory)}
+                onCheckedChange={(v) =>
+                  void configureSync({ syncHistory: v }).then(setSyncConfig)
+                }
+              />
+
+              {syncError && <StatusBanner variant="error" message={syncError} compact />}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={async () => {
+                      setSyncError(null);
+                      try {
+                        const saved = await configureSync({
+                          passphrase: syncPassphrase || undefined,
+                          endpointUrl: syncConfig?.mode === 'webdav' ? syncEndpointInput : undefined,
+                        });
+                        setSyncConfig(saved);
+                        setSyncPassphrase('');
+                        const synced = await runSyncNow();
+                        setSyncConfig(synced);
+                      } catch (err) {
+                        setSyncError(err instanceof Error ? err.message : 'Sync failed');
+                      }
+                    }}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Save &amp; Sync Now
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Download className="h-3.5 w-3.5" />}
+                    onClick={() => void exportTeamPack(syncPassphrase)}
+                  >
+                    Export Team Pack
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Upload className="h-3.5 w-3.5" />}
+                    onClick={() => void importTeamPack(syncPassphrase)}
+                  >
+                    Import Team Pack
+                  </Button>
+                </div>
+                <span className="text-xs text-muted">
+                  {syncConfig?.lastSyncedAt
+                    ? `Last synced: ${new Date(syncConfig.lastSyncedAt).toLocaleString()}`
+                    : 'Not synced yet'}
+                </span>
+              </div>
             </div>
           </DataCard>
 

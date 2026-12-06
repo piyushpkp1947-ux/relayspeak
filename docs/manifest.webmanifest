@@ -1,0 +1,16 @@
+{
+  "name": "RelaySpeak Companion",
+  "short_name": "RelaySpeak",
+  "start_url": "./companion.html",
+  "display": "standalone",
+  "background_color": "#fcfaf7",
+  "theme_color": "#9a3412",
+  "description": "Private mobile dictation & E2EE dictionary/snippet sync companion for iOS and Android.",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

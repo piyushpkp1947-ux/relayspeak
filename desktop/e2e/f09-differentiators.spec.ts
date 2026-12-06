@@ -77,4 +77,15 @@ test.describe('F09 Privacy-First Local/BYOK, Ergonomics & Audio Recovery Differe
     await page.getByRole('button', { name: /^all \(/i }).click();
     await expect(page.getByText(/capture crucial architecture decision offline/i).first()).toBeVisible();
   });
+
+  test('F09-H4 Cross-device E2EE Shared Folder & WebDAV sync controls work cleanly in S14', async ({ page }) => {
+    await page.goto('/?screen=S14');
+    await page.getByLabel(/sync transport/i).selectOption('folder');
+    await page.getByRole('button', { name: /choose sync folder/i }).click();
+    await expect(page.getByText(/selected sync folder:/i)).toBeVisible();
+
+    await page.getByLabel(/e2ee sync passphrase/i).fill('sync-pass-123');
+    await page.getByRole('button', { name: /save & sync now/i }).click();
+    await expect(page.getByText(/encrypted e2ee sync completed cleanly/i)).toBeVisible();
+  });
 });

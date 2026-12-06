@@ -1,4 +1,15 @@
 export type SttEngineMode = 'local_whisper' | 'byok_cloud';
+export type SyncMode = 'off' | 'folder' | 'webdav';
+
+export interface SyncConfig {
+  mode: SyncMode;
+  folderPath: string;
+  endpointUrl: string;
+  syncHistory: boolean;
+  passphraseStored: boolean;
+  lastSyncedAt: string | null;
+  deviceId: string;
+}
 export type LocalModelId = 'whisper-tiny.en' | 'whisper-base.en';
 export type ByokProvider = 'openai' | 'deepgram' | 'groq';
 export type RelayBarDockPosition =
