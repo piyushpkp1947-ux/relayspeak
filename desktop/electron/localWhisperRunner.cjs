@@ -22,7 +22,7 @@ const MODEL_URLS = {
 };
 
 const WIN64_BINARY_URL =
-  'https://github.com/ggml-org/whisper.cpp/releases/latest/download/whisper-bin-x64.zip';
+  'https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.3/whisper-bin-x64.zip';
 
 function resolveSystemBinary() {
   if (process.platform === 'win32') return null;
