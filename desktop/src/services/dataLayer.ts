@@ -1,5 +1,5 @@
 import { createSeedPayload } from './seedData';
-import { cleanDictatedText, countWords, transformWithCommand } from './textProcessor';
+import { cleanDictatedText, countWords, isIdeProcessName, transformWithCommand } from './textProcessor';
 import type {
   AppSettings,
   BootstrapPayload,
@@ -68,6 +68,8 @@ interface DesktopBridgeApi {
   syncNow?: (localPayload: BootstrapPayload) => Promise<{ ok: boolean; merged: BootstrapPayload; config: SyncConfig }>;
   exportTeamPack?: (payload: { localPayload: BootstrapPayload; passphrase?: string }) => Promise<{ canceled: boolean; filePath?: string }>;
   importTeamPack?: (payload: { localPayload: BootstrapPayload; passphrase?: string }) => Promise<{ canceled: boolean; merged?: BootstrapPayload }>;
+  pickIdeWorkspace?: () => Promise<{ canceled: boolean; rootPath?: string; files?: string[]; symbols?: string[] }>;
+  refreshIdeWorkspace?: (folderPath: string) => Promise<{ rootPath: string; files: string[]; symbols: string[] }>;
 }
 
 function getDesktopBridge(): DesktopBridgeApi | undefined {
@@ -239,6 +241,11 @@ export const dataLayer = {
       ) || store.styles.find((st) => st.appCategory === 'other');
 
     const tone = matchedStyle?.tone ?? 'casual';
+    const ideContext = {
+      enabled: Boolean(store.settings.ideSymbolTagging ?? true) && isIdeProcessName(input.targetAppProcess),
+      files: store.settings.ideIndexedFiles || [],
+      symbols: store.settings.ideIndexedSymbols || [],
+    };
     let cleaned =
       input.mode === 'command'
         ? transformWithCommand(input.selectedText ?? '', input.rawText)
@@ -249,6 +256,7 @@ export const dataLayer = {
             dictionary: store.dictionary,
             snippets: store.snippets,
             preserveMathAndCode: store.settings.preserveMathAndCode ?? true,
+            ideContext,
           });
 
     const isExactSnippetMatch =
@@ -262,6 +270,9 @@ export const dataLayer = {
     if (!isExactSnippetMatch && llmMode !== 'off' && input.rawText.trim()) {
       if (bridge?.postProcessWithLlm) {
         try {
+          const contextTerms = ideContext.enabled
+            ? [...store.dictionary.map((d) => d.term), ...ideContext.files.slice(0, 15).map((f) => `@${f}`), ...ideContext.symbols.slice(0, 15)]
+            : store.dictionary.map((d) => d.term);
           const aiRes = await bridge.postProcessWithLlm({
             mode: llmMode,
             rawText: input.rawText,
@@ -269,7 +280,7 @@ export const dataLayer = {
             isCommand: input.mode === 'command',
             tone,
             appProcess: input.targetAppProcess,
-            dictionaryTerms: store.dictionary.map((d) => d.term),
+            dictionaryTerms: contextTerms,
             preserveMathAndCode: store.settings.preserveMathAndCode ?? true,
             ollamaUrl: store.settings.ollamaUrl || 'http://127.0.0.1:11434',
             ollamaModel: store.settings.ollamaModel || 'llama3.2:3b',
@@ -286,6 +297,7 @@ export const dataLayer = {
                     dictionary: store.dictionary,
                     snippets: [],
                     preserveMathAndCode: store.settings.preserveMathAndCode ?? true,
+                    ideContext,
                   });
           }
         } catch {
@@ -891,5 +903,27 @@ export const dataLayer = {
         error: 'Ollama not detected locally (install Ollama and run `ollama pull llama3.2:3b`)',
       };
     }
+  },
+
+  async pickIdeWorkspace(): Promise<{ canceled: boolean; settings?: AppSettings }> {
+    const bridge = getDesktopBridge();
+    if (bridge?.pickIdeWorkspace) {
+      const res = await bridge.pickIdeWorkspace();
+      if (res.canceled || !res.rootPath) return { canceled: true };
+      const settings = await this.updateSettings({
+        ideSymbolTagging: true,
+        ideWorkspacePath: res.rootPath,
+        ideIndexedFiles: res.files || [],
+        ideIndexedSymbols: res.symbols || [],
+      });
+      return { canceled: false, settings };
+    }
+    const settings = await this.updateSettings({
+      ideSymbolTagging: true,
+      ideWorkspacePath: '~/Projects/relayspeak',
+      ideIndexedFiles: ['dataLayer.ts', 'SettingsPage.tsx', 'AppShell.tsx', 'syncEngine.cjs', 'localWhisperRunner.cjs'],
+      ideIndexedSymbols: ['cleanDictatedText', 'LocalRecoveryStore', 'LocalWhisperRunner', 'SyncEngine'],
+    });
+    return { canceled: false, settings };
   },
 };

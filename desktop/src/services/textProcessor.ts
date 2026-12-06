@@ -10,6 +10,93 @@ export interface ProcessDictationInput {
   dictionary: DictionaryEntry[];
   snippets: Snippet[];
   preserveMathAndCode?: boolean;
+  ideContext?: {
+    enabled: boolean;
+    files: string[];
+    symbols: string[];
+  };
+}
+
+const IDE_PROCESS_RX = /(code|cursor|windsurf|vscodium|antigravity|idea|pycharm|webstorm|windowsterminal|pwsh|powershell|warp|alacritty|kitty)/i;
+
+export function isIdeProcessName(procName: string): boolean {
+  return IDE_PROCESS_RX.test(String(procName || ''));
+}
+
+function normalizeStem(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function splitIdentifierWords(ident: string): string {
+  return ident
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function resolveIdeSymbolTags(
+  input: string,
+  files: string[] = [],
+  symbols: string[] = []
+): string {
+  let out = input;
+  if (files.length === 0 && symbols.length === 0) return out;
+
+  const fileMap = new Map<string, string>();
+  for (const f of files) {
+    const dot = f.lastIndexOf('.');
+    if (dot > 0) {
+      const key = `${normalizeStem(f.slice(0, dot))}.${f.slice(dot + 1).toLowerCase()}`;
+      if (!fileMap.has(key)) fileMap.set(key, f);
+    }
+  }
+
+  // 1. Convert spoken "(at) foo bar dot ts" -> "@fooBar.ts" using longest matching word window before "dot <ext>"
+  out = out.replace(
+    /((?:^|\s)(?:(?:@|at)\s+)?)((?:[A-Za-z0-9_-]+\s+){1,4})dot\s+([a-z0-9]{1,5})\b/gi,
+    (full, prefix: string, rawWords: string, ext: string) => {
+      const extLow = ext.toLowerCase();
+      const tokens = rawWords.trim().split(/\s+/);
+      for (let len = Math.min(3, tokens.length); len >= 1; len--) {
+        const stemTokens = tokens.slice(tokens.length - len);
+        if (len > 1 && ['at', 'in', 'on', 'the', 'file'].includes(stemTokens[0].toLowerCase())) {
+          continue;
+        }
+        const candidate = fileMap.get(`${normalizeStem(stemTokens.join(''))}.${extLow}`);
+        if (candidate) {
+          const leadingWords = tokens.slice(0, tokens.length - len);
+          let leadOut = prefix;
+          if (leadingWords.length > 0 && /^(?:\s*(?:@|at)\s+)$/i.test(prefix)) {
+            leadOut = prefix.replace(/(?:@|at)\s+$/i, '');
+          }
+          if (leadingWords.length > 0 && ['at', '@'].includes(leadingWords[leadingWords.length - 1].toLowerCase())) {
+            leadingWords.pop();
+          }
+          const head = leadingWords.length > 0 ? `${leadingWords.join(' ')} ` : '';
+          return `${leadOut.replace(/(?:@|at)\s+$/i, '')}${head}@${candidate}`;
+        }
+      }
+      return full;
+    }
+  );
+
+  // 2. Convert literal "@foo bar" / "at settings page" or direct "filename.ext" mentions
+  for (const f of files) {
+    const escaped = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(^|\\s)(?:at\\s+|@)?(${escaped})(?=\\b|\\s|$|[,.!?])`, 'gi'), `$1@${f}`);
+  }
+
+  // 3. Match spoken multi-word identifiers against indexed exported code symbols (e.g. "clean dictated text" -> "cleanDictatedText")
+  for (const sym of symbols) {
+    if (sym.length < 8) continue;
+    const words = splitIdentifierWords(sym);
+    if (!words.includes(' ')) continue;
+    const wordsEsc = words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    out = out.replace(new RegExp(`\\b${wordsEsc}\\b`, 'gi'), sym);
+  }
+
+  return out;
 }
 
 const PROTECTED_TOKEN_RX =
@@ -22,6 +109,7 @@ export function cleanDictatedText({
   dictionary,
   snippets,
   preserveMathAndCode = true,
+  ideContext,
 }: ProcessDictationInput): string {
   let text = rawText.trim();
   if (!text) return '';
@@ -78,6 +166,11 @@ export function cleanDictatedText({
   // Restore protected math & code tokens verbatim
   if (preserveMathAndCode && preservedSpans.length > 0) {
     text = text.replace(/@@KEEP_(\d+)@@/g, (_m, idx) => preservedSpans[Number(idx)] ?? '');
+  }
+
+  // Apply IDE @filename & exported symbol tagging when coding in an editor/terminal
+  if (ideContext?.enabled) {
+    text = resolveIdeSymbolTags(text, ideContext.files, ideContext.symbols);
   }
 
   // 4. Tone formatting (avoid altering literal leading expressions or formulas)

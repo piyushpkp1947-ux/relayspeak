@@ -105,4 +105,27 @@ test.describe('F09 Privacy-First Local/BYOK, Ergonomics & Audio Recovery Differe
     await page.getByRole('button', { name: /home & insights/i }).click();
     await expect(page.getByRole('button', { name: /\+ byok llm \(gemini\)/i })).toBeVisible();
   });
+
+  test('F09-H6 IDE @filename and camelCase symbol tagging resolves spoken project files in Cursor/VS Code', async ({ page }) => {
+    await page.goto('/?screen=S13');
+    await expect(page.getByRole('switch', { name: /ide @filename & symbol tagging/i })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    await page.getByRole('button', { name: /choose project folder/i }).click();
+    await expect(page.getByText(/indexed \d+ files/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /home & insights/i }).click();
+    await page.getByLabel(/simulated target windows app/i).selectOption('Cursor.exe');
+    await page
+      .getByLabel(/spoken audio transcript/i)
+      .fill('update data layer dot ts and fix clean dictated text inside sync engine');
+    await page.getByRole('button', { name: /hold \/ start dictation/i }).click();
+    await page.getByRole('button', { name: /release & insert/i }).click();
+
+    const target = page.getByLabel(/target text field/i);
+    await expect(target).toContainText('@dataLayer.ts');
+    await expect(target).toContainText('cleanDictatedText');
+    await expect(target).toContainText('SyncEngine');
+  });
 });

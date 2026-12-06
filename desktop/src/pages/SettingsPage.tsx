@@ -49,6 +49,7 @@ export function SettingsPage({ section }: SettingsPageProps) {
     getLocalRuntimeStatus,
     downloadLocalRuntime,
     checkOllamaStatus,
+    pickIdeWorkspace,
     getSyncStatus,
     configureSync,
     pickSyncFolder,
@@ -294,6 +295,27 @@ export function SettingsPage({ section }: SettingsPageProps) {
                 checked={s.terminalSafePaste}
                 onCheckedChange={(v) => void updateSettings({ terminalSafePaste: v })}
               />
+              <ToggleSwitch
+                label="IDE @filename & symbol tagging (zero screenshots)"
+                description="Maps spoken project file names (e.g. 'data layer dot ts') to @dataLayer.ts and exact camelCase symbols when dictating in VS Code, Cursor, or terminals."
+                checked={Boolean(s.ideSymbolTagging)}
+                onCheckedChange={(v) => void updateSettings({ ideSymbolTagging: v })}
+              />
+              {Boolean(s.ideSymbolTagging) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface p-3 text-xs">
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-text">
+                      Workspace: {s.ideWorkspacePath || 'Default RelaySpeak index'}
+                    </p>
+                    <p className="text-muted">
+                      {s.ideIndexedFiles?.length || 0} files · {s.ideIndexedSymbols?.length || 0} symbols indexed locally
+                    </p>
+                  </div>
+                  <Button variant="secondary" size="sm" onClick={() => void pickIdeWorkspace()}>
+                    Choose Project Folder
+                  </Button>
+                </div>
+              )}
               <ToggleSwitch
                 label="Restore clipboard after insert"
                 description="Keep whatever was previously on your Windows clipboard intact."

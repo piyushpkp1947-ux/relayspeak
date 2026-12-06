@@ -55,6 +55,10 @@ export function createSeedPayload(): BootstrapPayload {
       languages: ['en'],
       terminalSafePaste: true,
       restoreClipboard: true,
+      ideSymbolTagging: true,
+      ideWorkspacePath: '',
+      ideIndexedFiles: ['dataLayer.ts', 'SettingsPage.tsx', 'AppShell.tsx', 'syncEngine.cjs', 'localWhisperRunner.cjs'],
+      ideIndexedSymbols: ['cleanDictatedText', 'LocalRecoveryStore', 'LocalWhisperRunner', 'SyncEngine'],
       relayBarDock: 'bottom-center',
     },
     history: [

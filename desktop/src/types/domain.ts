@@ -76,6 +76,10 @@ export interface AppSettings {
   languages: string[];
   terminalSafePaste: boolean;
   restoreClipboard: boolean;
+  ideSymbolTagging: boolean;
+  ideWorkspacePath: string;
+  ideIndexedFiles: string[];
+  ideIndexedSymbols: string[];
   relayBarDock: RelayBarDockPosition;
 }
 

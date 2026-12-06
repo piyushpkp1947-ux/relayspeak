@@ -9,6 +9,7 @@ const TARGET_APPS = [
   'Slack.exe',
   'Outlook.exe',
   'Code.exe',
+  'Cursor.exe',
   'WindowsTerminal.exe',
   'Notion.exe',
   'ElevatedAdminApp.exe (Admin)',

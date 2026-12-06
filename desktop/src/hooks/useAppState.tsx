@@ -68,6 +68,7 @@ interface AppContextValue {
     onProgress?: (evt: DownloadProgressEvent) => void
   ) => Promise<LocalRuntimeStatus>;
   checkOllamaStatus: (url?: string) => Promise<{ running: boolean; url: string; models: string[]; error?: string }>;
+  pickIdeWorkspace: () => Promise<void>;
   getSyncStatus: () => Promise<SyncConfig>;
   configureSync: (patch: { mode?: SyncMode; folderPath?: string; endpointUrl?: string; syncHistory?: boolean; passphrase?: string }) => Promise<SyncConfig>;
   pickSyncFolder: () => Promise<SyncConfig | null>;
@@ -334,6 +335,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const getLocalRuntimeStatus = useCallback(() => dataLayer.getLocalRuntimeStatus(), []);
   const checkOllamaStatus = useCallback((url?: string) => dataLayer.checkOllamaStatus(url), []);
+  const pickIdeWorkspace = useCallback(async () => {
+    const res = await dataLayer.pickIdeWorkspace();
+    if (!res.canceled && res.settings) {
+      setData((prev) => (prev ? { ...prev, settings: res.settings! } : prev));
+      showToast(
+        'success',
+        `Indexed ${res.settings.ideIndexedFiles.length} files & ${res.settings.ideIndexedSymbols.length} symbols.`
+      );
+    }
+  }, [showToast]);
 
   const downloadLocalRuntime = useCallback(
     (modelId: LocalModelId, onProgress?: (evt: DownloadProgressEvent) => void) =>
@@ -429,6 +440,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         getLocalRuntimeStatus,
         downloadLocalRuntime,
         checkOllamaStatus,
+        pickIdeWorkspace,
         getSyncStatus,
         configureSync,
         pickSyncFolder,

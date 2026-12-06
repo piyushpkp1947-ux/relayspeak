@@ -14,6 +14,7 @@ const { ByokCredentialStore } = require('../electron/credentialStore.cjs');
 const { LocalWhisperRunner } = require('../electron/localWhisperRunner.cjs');
 const { SyncEngine, encryptSyncBundle, decryptSyncBundle, mergeWorkspacePayloads } = require('../electron/syncEngine.cjs');
 const { checkOllamaStatus, postProcessWithLlm } = require('../electron/llmPostProcessor.cjs');
+const { indexWorkspaceFolder } = require('../electron/ideWorkspaceIndex.cjs');
 const { VK_MAP, parseHotkeyToVirtualKeys } = require('../electron/win32InputHook.cjs');
 const { WasapiMeetingBridge, extractLearnedDictionaryTerms } = require('../electron/wasapiBridge.cjs');
 
@@ -325,5 +326,27 @@ test('LlmPostProcessor queries Ollama tags and rewrites via Ollama or BYOK OpenA
     assert.equal(offRes.text, null);
   } finally {
     server.close();
+  }
+});
+
+test('IdeWorkspaceIndex scans project files and symbols while ignoring node_modules cleanly', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-ide-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'node_modules', 'pkg'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpDir, 'src', 'authService.ts'),
+      'export function verifySessionToken() { return true; }\nexport class AuthController {}\n'
+    );
+    fs.writeFileSync(path.join(tmpDir, 'node_modules', 'pkg', 'ignoredFile.ts'), 'export function neverIndexed() {}\n');
+
+    const indexed = indexWorkspaceFolder(tmpDir);
+    assert.ok(indexed.files.includes('authService.ts'));
+    assert.equal(indexed.files.includes('ignoredFile.ts'), false);
+    assert.ok(indexed.symbols.includes('verifySessionToken'));
+    assert.ok(indexed.symbols.includes('AuthController'));
+    assert.equal(indexed.symbols.includes('neverIndexed'), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

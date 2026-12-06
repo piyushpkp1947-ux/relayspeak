@@ -21,6 +21,7 @@ const { LocalRecoveryStore } = require('./localRecoveryStore.cjs');
 const { LocalStateStore } = require('./localStateStore.cjs');
 const { LocalWhisperRunner } = require('./localWhisperRunner.cjs');
 const { checkOllamaStatus, postProcessWithLlm } = require('./llmPostProcessor.cjs');
+const { indexWorkspaceFolder } = require('./ideWorkspaceIndex.cjs');
 const { SyncEngine, mergeWorkspacePayloads } = require('./syncEngine.cjs');
 const { WasapiMeetingBridge, extractLearnedDictionaryTerms } = require('./wasapiBridge.cjs');
 const { Win32InputHook } = require('./win32InputHook.cjs');
@@ -499,6 +500,21 @@ function registerIpcHandlers() {
     );
     stateStore?.savePayload(merged);
     return { canceled: false, merged };
+  });
+
+  ipcMain.handle('ide:pick-workspace', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Coding Project Folder for @filename & Symbol Tagging',
+      properties: ['openDirectory'],
+    });
+    if (res.canceled || !res.filePaths?.[0]) return { canceled: true };
+    const indexed = indexWorkspaceFolder(res.filePaths[0]);
+    return { canceled: false, ...indexed };
+  });
+
+  ipcMain.handle('ide:refresh-index', (_evt, folderPath) => {
+    if (!folderPath) return { rootPath: '', files: [], symbols: [], indexedAt: null };
+    return indexWorkspaceFolder(folderPath);
   });
 }
 
