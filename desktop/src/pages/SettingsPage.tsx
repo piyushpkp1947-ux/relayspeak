@@ -412,7 +412,9 @@ export function SettingsPage({ section }: SettingsPageProps) {
                         className="w-full rounded-md border border-border-input bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
                       >
                         <option value="whisper-tiny.en">ggml-tiny.en.bin (~75 MB · lowest RAM)</option>
-                        <option value="whisper-base.en">ggml-base.en.bin (~142 MB · balanced accuracy)</option>
+                        <option value="whisper-base.en">ggml-base.en.bin (~142 MB · balanced CPU)</option>
+                        <option value="whisper-small.en">ggml-small.en.bin (~466 MB · sharper accents)</option>
+                        <option value="whisper-large-v3-turbo-q5_0">ggml-large-v3-turbo-q5_0.bin (~547 MB · 100+ langs &amp; best offline accuracy)</option>
                       </select>
                     </div>
                     <Button

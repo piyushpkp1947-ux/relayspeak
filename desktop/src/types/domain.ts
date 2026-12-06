@@ -12,7 +12,11 @@ export interface SyncConfig {
   lastSyncedAt: string | null;
   deviceId: string;
 }
-export type LocalModelId = 'whisper-tiny.en' | 'whisper-base.en';
+export type LocalModelId =
+  | 'whisper-tiny.en'
+  | 'whisper-base.en'
+  | 'whisper-small.en'
+  | 'whisper-large-v3-turbo-q5_0';
 export type ByokProvider = 'openai' | 'deepgram' | 'groq' | 'gemini';
 export type RelayBarDockPosition =
   | 'bottom-center'

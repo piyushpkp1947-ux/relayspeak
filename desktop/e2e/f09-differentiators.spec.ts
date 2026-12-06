@@ -89,8 +89,11 @@ test.describe('F09 Privacy-First Local/BYOK, Ergonomics & Audio Recovery Differe
     await expect(page.getByText(/encrypted e2ee sync completed cleanly/i)).toBeVisible();
   });
 
-  test('F09-H5 Optional Local Ollama (llama3.2/qwen2.5) and BYOK LLM post-processor switcher in S14', async ({ page }) => {
+  test('F09-H5 Optional Local Ollama (llama3.2/qwen2.5), high-accuracy GGML models, and BYOK LLM post-processor switcher in S14', async ({ page }) => {
     await page.goto('/?screen=S14');
+    await page.getByLabel(/on-device whisper\.cpp ggml model/i).selectOption('whisper-large-v3-turbo-q5_0');
+    await expect(page.getByLabel(/on-device whisper\.cpp ggml model/i)).toHaveValue('whisper-large-v3-turbo-q5_0');
+
     await page.getByLabel(/post-processing ai engine/i).selectOption('ollama');
     await expect(page.getByLabel(/ollama endpoint url/i)).toHaveValue('http://127.0.0.1:11434');
     await page.getByLabel(/ollama model/i).selectOption('qwen2.5:3b');

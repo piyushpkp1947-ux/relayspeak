@@ -10,11 +10,15 @@ const execFileAsync = promisify(execFile);
 const MODEL_FILES = {
   'whisper-tiny.en': 'ggml-tiny.en.bin',
   'whisper-base.en': 'ggml-base.en.bin',
+  'whisper-small.en': 'ggml-small.en.bin',
+  'whisper-large-v3-turbo-q5_0': 'ggml-large-v3-turbo-q5_0.bin',
 };
 
 const MODEL_URLS = {
   'whisper-tiny.en': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin',
   'whisper-base.en': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin',
+  'whisper-small.en': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin',
+  'whisper-large-v3-turbo-q5_0': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin',
 };
 
 const WIN64_BINARY_URL =
