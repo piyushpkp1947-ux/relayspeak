@@ -35,10 +35,14 @@ Get-CimInstance Win32_SoundDevice | Select-Object Name,Status | ConvertTo-Json -
       );
       const parsed = JSON.parse(stdout.trim() || '[]');
       const items = Array.isArray(parsed) ? parsed : [parsed];
+      const captureDevices = items
+        .filter((x) => x && x.Name)
+        .map((x, idx) => ({ id: `win_audio_${idx}`, name: String(x.Name), status: String(x.Status || 'OK') }));
       return {
-        captureDevices: items
-          .filter((x) => x && x.Name)
-          .map((x, idx) => ({ id: `win_audio_${idx}`, name: String(x.Name), status: String(x.Status || 'OK') })),
+        captureDevices:
+          captureDevices.length > 0
+            ? captureDevices
+            : [{ id: 'default', name: 'Default Windows Audio Device', status: 'OK' }],
         loopbackReady: true,
       };
     } catch {

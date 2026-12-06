@@ -116,7 +116,7 @@ test('LocalWhisperRunner downloads and extracts whisper-cli.exe + ggml model off
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    `Compress-Archive -LiteralPath '${fakeExePath}' -DestinationPath '${zipPath}' -Force`,
+    `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('${stageDir.replace(/'/g, "''")}', '${zipPath.replace(/'/g, "''")}')`,
   ]);
   const zipBytes = fs.readFileSync(zipPath);
   const modelBytes = Buffer.from('GGML_MOCK_MODEL_WEIGHTS');

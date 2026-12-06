@@ -130,13 +130,15 @@ class LocalWhisperRunner {
 
         fs.mkdirSync(tmpExtractDir, { recursive: true });
         if (process.platform === 'win32') {
+          const z = tmpZip.replace(/'/g, "''");
+          const d = tmpExtractDir.replace(/'/g, "''");
           await execFileAsync(
             'powershell.exe',
             [
               '-NoProfile',
               '-NonInteractive',
               '-Command',
-              `Expand-Archive -LiteralPath '${tmpZip.replace(/'/g, "''")}' -DestinationPath '${tmpExtractDir.replace(/'/g, "''")}' -Force`,
+              `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${z}', '${d}')`,
             ],
             { windowsHide: true, timeout: 60_000 }
           );
