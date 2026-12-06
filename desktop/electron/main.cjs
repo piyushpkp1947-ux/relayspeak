@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const {
   app,
@@ -99,7 +100,7 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: true,
+      backgroundThrottling: false,
     },
   });
 
@@ -108,10 +109,6 @@ function createMainWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
-
-  mainWindow.on('hide', () => {
-    mainWindow?.webContents?.setBackgroundThrottling(true);
-  });
 
   mainWindow.on('close', (event) => {
     if (!app.isQuitting) {
@@ -202,13 +199,16 @@ function toElectronAccelerator(combo) {
 function registerAppHotkeys(combos) {
   globalShortcut.unregisterAll();
   const conflicts = [];
-  const pushToTalkCombo = combos.pushToTalk || 'Ctrl+Win';
+  const pushToTalkCombo = combos.pushToTalk || 'F8';
 
-  // Route push-to-talk hold/release combos (Ctrl+Win, F8, Mouse4/5) through Win32 VK watcher
-  win32InputHook?.start(pushToTalkCombo);
+  if (process.platform === 'win32') {
+    // Route push-to-talk hold/release combos (F8, Mouse4/5, Ctrl+Win) through Win32 VK watcher
+    win32InputHook?.start(pushToTalkCombo);
+  }
 
   const bindings = [
-    ['handsFree', combos.handsFree || 'Ctrl+Win+Space'],
+    ...(process.platform !== 'win32' && !/Mouse[345]/i.test(pushToTalkCombo) ? [['pushToTalk', pushToTalkCombo]] : []),
+    ['handsFree', combos.handsFree || 'F9'],
     ['command', combos.command || 'Ctrl+Win+Alt'],
     ['scratchpad', combos.scratchpad || 'Ctrl+Shift+Space'],
   ];
@@ -223,7 +223,8 @@ function registerAppHotkeys(combos) {
         } else {
           const ov = ensureOverlayWindow(true);
           ov.showInactive();
-          ov.webContents.send('hotkey:triggered', { action: name });
+          ov.webContents.send('hotkey:native-hook', { action: name, state: 'toggle', combo });
+          mainWindow?.webContents.send('hotkey:native-hook', { action: name, state: 'toggle', combo });
         }
       });
       if (!ok) conflicts.push({ name, combo });
@@ -367,6 +368,71 @@ function registerIpcHandlers() {
   ipcMain.handle('stt:local-transcribe', (_evt, payload) =>
     localWhisperRunner.transcribeFile(payload.wavPath, payload.modelId)
   );
+
+  ipcMain.handle('stt:transcribe-wav-buffer', async (_evt, payload) => {
+    const wavBuf = Buffer.from(payload?.wavBuffer || []);
+    if (wavBuf.length < 128) {
+      return { rawText: '', targetAppProcess: 'Active Window', isElevated: false, selectedText: '' };
+    }
+    const fg = await getForegroundWindowInfo();
+    let selectedText = '';
+    if (payload?.isCommand) {
+      const sel = await captureSelection({ clipboard });
+      selectedText = sel.selectedText || '';
+    }
+
+    const entryId = `live_${Date.now()}`;
+    recoveryStore?.saveClip(entryId, wavBuf, Number(payload?.durationMs || 1500), 'audio/wav');
+
+    const engine = payload?.sttEngine === 'byok_cloud' ? 'byok_cloud' : 'local_whisper';
+    try {
+      if (engine === 'byok_cloud') {
+        const provider = payload?.byokProvider || 'openai';
+        const secretKey = credentialStore.getSecret(provider);
+        const rawText = await transcribeByokDirect({
+          secretKey,
+          provider,
+          audioBuffer: wavBuf,
+          mimeType: 'audio/wav',
+          language: payload?.language || 'en',
+        });
+        recoveryStore?.markRecovered(entryId);
+        return {
+          rawText,
+          targetAppProcess: fg.processName || 'Active Window',
+          isElevated: Boolean(fg.isElevated),
+          selectedText,
+        };
+      }
+
+      const tmpWav = path.join(os.tmpdir(), `relayspeak-${Date.now()}.wav`);
+      fs.writeFileSync(tmpWav, wavBuf);
+      try {
+        const rawText = await localWhisperRunner.transcribeFile(tmpWav, payload?.modelId || 'whisper-base.en');
+        recoveryStore?.markRecovered(entryId);
+        return {
+          rawText,
+          targetAppProcess: fg.processName || 'Active Window',
+          isElevated: Boolean(fg.isElevated),
+          selectedText,
+        };
+      } finally {
+        try {
+          if (fs.existsSync(tmpWav)) fs.rmSync(tmpWav, { force: true });
+        } catch {
+          // ignore temp cleanup errors
+        }
+      }
+    } catch (err) {
+      return {
+        rawText: '',
+        error: err instanceof Error ? err.message : 'Transcription failed',
+        targetAppProcess: fg.processName || 'Active Window',
+        isElevated: Boolean(fg.isElevated),
+        selectedText,
+      };
+    }
+  });
 
   ipcMain.handle('llm:ollama-status', (_evt, url) => checkOllamaStatus(url));
   ipcMain.handle('llm:post-process', (_evt, payload) => {
@@ -542,7 +608,13 @@ app.whenReady().then(() => {
     ensureOverlayWindow(true);
   }
   createTray();
-  registerAppHotkeys({});
+  const savedSettings = stateStore.loadPayload()?.settings || {};
+  registerAppHotkeys({
+    pushToTalk: savedSettings.pushToTalkKeys,
+    handsFree: savedSettings.handsFreeKeys,
+    command: savedSettings.commandModeKeys,
+    scratchpad: savedSettings.scratchpadKeys,
+  });
   startPostPasteAutoLearnWatcher();
 });
 

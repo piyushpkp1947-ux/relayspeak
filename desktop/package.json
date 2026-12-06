@@ -1,7 +1,7 @@
 {
   "name": "relayspeak-desktop",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Local-first privacy-focused voice dictation and E2EE sync suite for Windows, macOS, and Linux",
   "homepage": "https://piyushpkp1947-ux.github.io/relayspeak/",
   "author": "RelaySpeak Contributors <piyushpkp1947@gmail.com>",

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   transcribeByok: (payload) => ipcRenderer.invoke('byok:transcribe', payload),
   getLocalSttStatus: () => ipcRenderer.invoke('stt:local-status'),
   downloadLocalRuntime: (modelId) => ipcRenderer.invoke('stt:download-runtime', modelId),
+  transcribeWavBuffer: (payload) => ipcRenderer.invoke('stt:transcribe-wav-buffer', payload),
   checkOllamaStatus: (url) => ipcRenderer.invoke('llm:ollama-status', url),
   postProcessWithLlm: (payload) => ipcRenderer.invoke('llm:post-process', payload),
   onDownloadProgress: (listener) => {

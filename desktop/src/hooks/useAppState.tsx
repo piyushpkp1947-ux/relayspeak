@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { LiveWavRecorder } from '../services/audioRecorder';
 import { dataLayer, type DownloadProgressEvent } from '../services/dataLayer';
 import type { RelayBarState } from '../components/ui/FloatingStatusBar';
 import type {
@@ -87,6 +88,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [relayBarState, setRelayBarState] = useState<RelayBarState>('idle');
   const [relayBarMessage, setRelayBarMessage] = useState<string | undefined>(undefined);
   const [toast, setToast] = useState<AppContextValue['toast']>(null);
+  const dataRef = useRef<BootstrapPayload | null>(null);
+  dataRef.current = data;
+  const recorderRef = useRef<LiveWavRecorder | null>(null);
+  const liveModeRef = useRef<DictationMode>('dictation');
 
   const showToast = useCallback(
     (variant: 'info' | 'success' | 'warning' | 'error', message: string) => {
@@ -110,16 +115,130 @@ export function AppProvider({ children }: { children: ReactNode }) {
           onNativeHotkey?: (cb: (evt: { action: string; state: string; combo: string }) => void) => () => void;
           onNavigateRoute?: (cb: (r: AppRoute) => void) => () => void;
           onAutoLearnedTerms?: (cb: (terms: string[]) => void) => () => void;
+          setOverlayState?: (payload: { state: string; message?: string }) => Promise<void>;
+          transcribeWavBuffer?: (payload: {
+            wavBuffer: Uint8Array;
+            durationMs: number;
+            sttEngine: string;
+            modelId: string;
+            byokProvider: string | null;
+            language: string;
+            isCommand: boolean;
+          }) => Promise<{
+            rawText: string;
+            error?: string;
+            targetAppProcess: string;
+            isElevated: boolean;
+            selectedText: string;
+          }>;
+          insertText?: (payload: {
+            text: string;
+            restoreClipboard: boolean;
+            terminalSafe: boolean;
+          }) => Promise<{ inserted: boolean; method: string }>;
         };
       }
     ).desktopBridge;
-    const unsubHotkey = bridge?.onNativeHotkey?.((evt) => {
-      if (evt.state === 'down') {
-        setRelayBarState('listening-waveform');
-        setRelayBarMessage(`Listening (${evt.combo})...`);
-      } else if (evt.state === 'up') {
+
+    const finishLiveCapture = async () => {
+      const rec = recorderRef.current;
+      if (!rec || !rec.isRecording()) return;
+      const { wavBuffer, durationMs } = await rec.stop();
+      if (durationMs < 250 || wavBuffer.length < 800) {
         setRelayBarState('idle');
         setRelayBarMessage(undefined);
+        void bridge?.setOverlayState?.({ state: 'idle' });
+        return;
+      }
+
+      setRelayBarState('processing');
+      setRelayBarMessage('Transcribing...');
+      void bridge?.setOverlayState?.({ state: 'processing', message: 'Transcribing...' });
+
+      const cur = dataRef.current;
+      if (!cur || !bridge?.transcribeWavBuffer) {
+        setRelayBarState('idle');
+        setRelayBarMessage(undefined);
+        void bridge?.setOverlayState?.({ state: 'idle' });
+        return;
+      }
+
+      const sttRes = await bridge.transcribeWavBuffer({
+        wavBuffer,
+        durationMs,
+        sttEngine: cur.settings.sttEngine,
+        modelId: cur.settings.localModelId,
+        byokProvider: cur.settings.byokProvider,
+        language: cur.settings.languages[0] || 'en',
+        isCommand: liveModeRef.current === 'command',
+      });
+
+      if (sttRes.error) {
+        setRelayBarState('error');
+        setRelayBarMessage(sttRes.error);
+        void bridge?.setOverlayState?.({ state: 'error', message: sttRes.error });
+        showToast('error', sttRes.error);
+        return;
+      }
+
+      if (!sttRes.rawText?.trim()) {
+        setRelayBarState('idle');
+        setRelayBarMessage(undefined);
+        void bridge?.setOverlayState?.({ state: 'idle' });
+        showToast('info', 'No speech detected.');
+        return;
+      }
+
+      const dictRes = await dataLayer.dictate({
+        rawText: sttRes.rawText,
+        mode: liveModeRef.current,
+        targetAppProcess: sttRes.targetAppProcess,
+        selectedText: sttRes.selectedText,
+        durationMs,
+      });
+
+      setData((prev) => (prev ? { ...prev, history: [dictRes.entry, ...prev.history] } : prev));
+      const output = dictRes.entry.cleanedTranscript;
+
+      if (output && bridge.insertText) {
+        const ins = await bridge.insertText({
+          text: output,
+          restoreClipboard: cur.settings.restoreClipboard,
+          terminalSafe: cur.settings.terminalSafePaste,
+        });
+        if (!ins.inserted) {
+          showToast('warning', `Copied ${dictRes.entry.wordCount} words to clipboard (paste manually).`);
+        } else {
+          showToast('success', `Inserted ${dictRes.entry.wordCount} words into ${sttRes.targetAppProcess}.`);
+        }
+      }
+
+      setRelayBarState('idle');
+      setRelayBarMessage(undefined);
+      void bridge?.setOverlayState?.({ state: 'idle' });
+    };
+
+    const unsubHotkey = bridge?.onNativeHotkey?.((evt) => {
+      const isStart = evt.state === 'down' || (evt.state === 'toggle' && !recorderRef.current?.isRecording());
+      const isStop = evt.state === 'up' || (evt.state === 'toggle' && Boolean(recorderRef.current?.isRecording()));
+
+      if (isStart) {
+        liveModeRef.current =
+          evt.action === 'command' ? 'command' : evt.action === 'handsFree' ? 'hands_free' : 'dictation';
+        const barState = evt.action === 'command' ? 'command-mode' : 'listening-waveform';
+        setRelayBarState(barState);
+        setRelayBarMessage(`Listening (${evt.combo})...`);
+        void bridge?.setOverlayState?.({ state: barState, message: `Listening (${evt.combo})...` });
+        if (!recorderRef.current) recorderRef.current = new LiveWavRecorder();
+        void recorderRef.current.start().catch((err) => {
+          const msg = err instanceof Error ? err.message : 'Microphone capture failed';
+          setRelayBarState('error');
+          setRelayBarMessage(msg);
+          showToast('error', msg);
+          void bridge?.setOverlayState?.({ state: 'error', message: msg });
+        });
+      } else if (isStop) {
+        void finishLiveCapture();
       }
     });
     const unsubNav = bridge?.onNavigateRoute?.((targetRoute) => {
