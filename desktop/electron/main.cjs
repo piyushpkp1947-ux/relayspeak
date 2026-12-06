@@ -20,6 +20,7 @@ const { ByokCredentialStore, transcribeByokDirect } = require('./credentialStore
 const { LocalRecoveryStore } = require('./localRecoveryStore.cjs');
 const { LocalStateStore } = require('./localStateStore.cjs');
 const { LocalWhisperRunner } = require('./localWhisperRunner.cjs');
+const { checkOllamaStatus, postProcessWithLlm } = require('./llmPostProcessor.cjs');
 const { SyncEngine, mergeWorkspacePayloads } = require('./syncEngine.cjs');
 const { WasapiMeetingBridge, extractLearnedDictionaryTerms } = require('./wasapiBridge.cjs');
 const { Win32InputHook } = require('./win32InputHook.cjs');
@@ -365,6 +366,13 @@ function registerIpcHandlers() {
   ipcMain.handle('stt:local-transcribe', (_evt, payload) =>
     localWhisperRunner.transcribeFile(payload.wavPath, payload.modelId)
   );
+
+  ipcMain.handle('llm:ollama-status', (_evt, url) => checkOllamaStatus(url));
+  ipcMain.handle('llm:post-process', (_evt, payload) => {
+    const provider = payload?.byokProvider || 'openai';
+    const secret = payload?.mode === 'byok_llm' ? credentialStore.getSecret(provider) : null;
+    return postProcessWithLlm({ ...payload, byokSecret: secret });
+  });
 
   // Explicit no-screenshot guarantee: Win32 bridge inspects foreground process name & UIPI flag only
   ipcMain.handle('os:get-foreground-app', () => getForegroundWindowInfo());

@@ -67,6 +67,7 @@ interface AppContextValue {
     modelId: LocalModelId,
     onProgress?: (evt: DownloadProgressEvent) => void
   ) => Promise<LocalRuntimeStatus>;
+  checkOllamaStatus: (url?: string) => Promise<{ running: boolean; url: string; models: string[]; error?: string }>;
   getSyncStatus: () => Promise<SyncConfig>;
   configureSync: (patch: { mode?: SyncMode; folderPath?: string; endpointUrl?: string; syncHistory?: boolean; passphrase?: string }) => Promise<SyncConfig>;
   pickSyncFolder: () => Promise<SyncConfig | null>;
@@ -332,6 +333,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [showToast]);
 
   const getLocalRuntimeStatus = useCallback(() => dataLayer.getLocalRuntimeStatus(), []);
+  const checkOllamaStatus = useCallback((url?: string) => dataLayer.checkOllamaStatus(url), []);
 
   const downloadLocalRuntime = useCallback(
     (modelId: LocalModelId, onProgress?: (evt: DownloadProgressEvent) => void) =>
@@ -426,6 +428,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         updateSettings,
         getLocalRuntimeStatus,
         downloadLocalRuntime,
+        checkOllamaStatus,
         getSyncStatus,
         configureSync,
         pickSyncFolder,

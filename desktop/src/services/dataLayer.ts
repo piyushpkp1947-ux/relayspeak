@@ -3,11 +3,13 @@ import { cleanDictatedText, countWords, transformWithCommand } from './textProce
 import type {
   AppSettings,
   BootstrapPayload,
+  ByokLlmProvider,
   ByokProvider,
   CleanupIntensity,
   DictationEntry,
   DictationMode,
   DictionaryEntry,
+  LlmPostProcessMode,
   LocalModelId,
   LocalRuntimeStatus,
   MeetingNote,
@@ -36,6 +38,20 @@ interface DesktopBridgeApi {
   clearByokKey?: (provider: ByokProvider) => Promise<{ cleared: boolean }>;
   getLocalSttStatus?: () => Promise<LocalRuntimeStatus>;
   downloadLocalRuntime?: (modelId: LocalModelId) => Promise<{ ok: boolean; status: LocalRuntimeStatus; error?: string }>;
+  checkOllamaStatus?: (url?: string) => Promise<{ running: boolean; url: string; models: string[]; error?: string }>;
+  postProcessWithLlm?: (payload: {
+    mode: LlmPostProcessMode;
+    rawText: string;
+    selectedText?: string;
+    isCommand?: boolean;
+    tone: string;
+    appProcess: string;
+    dictionaryTerms: string[];
+    preserveMathAndCode: boolean;
+    ollamaUrl: string;
+    ollamaModel: string;
+    byokProvider: ByokLlmProvider;
+  }) => Promise<{ usedLlm: boolean; text: string | null; provider: string }>;
   onDownloadProgress?: (cb: (evt: DownloadProgressEvent) => void) => () => void;
   saveRecoveryClip?: (payload: { entryId: string; buffer: Uint8Array; durationMs: number; mimeType?: string }) => Promise<{ path: string; encrypted: boolean }>;
   detectCorrections?: (payload: { insertedText: string; editedText: string }) => Promise<string[]>;
@@ -223,7 +239,7 @@ export const dataLayer = {
       ) || store.styles.find((st) => st.appCategory === 'other');
 
     const tone = matchedStyle?.tone ?? 'casual';
-    const cleaned =
+    let cleaned =
       input.mode === 'command'
         ? transformWithCommand(input.selectedText ?? '', input.rawText)
         : cleanDictatedText({
@@ -234,6 +250,49 @@ export const dataLayer = {
             snippets: store.snippets,
             preserveMathAndCode: store.settings.preserveMathAndCode ?? true,
           });
+
+    const isExactSnippetMatch =
+      input.mode !== 'command' &&
+      store.snippets.some(
+        (sn) => sn.triggerPhrase.trim().toLowerCase() === input.rawText.trim().toLowerCase()
+      );
+
+    const llmMode = store.settings.llmMode || 'off';
+    const bridge = getDesktopBridge();
+    if (!isExactSnippetMatch && llmMode !== 'off' && input.rawText.trim()) {
+      if (bridge?.postProcessWithLlm) {
+        try {
+          const aiRes = await bridge.postProcessWithLlm({
+            mode: llmMode,
+            rawText: input.rawText,
+            selectedText: input.selectedText,
+            isCommand: input.mode === 'command',
+            tone,
+            appProcess: input.targetAppProcess,
+            dictionaryTerms: store.dictionary.map((d) => d.term),
+            preserveMathAndCode: store.settings.preserveMathAndCode ?? true,
+            ollamaUrl: store.settings.ollamaUrl || 'http://127.0.0.1:11434',
+            ollamaModel: store.settings.ollamaModel || 'llama3.2:3b',
+            byokProvider: store.settings.byokLlmProvider || 'openai',
+          });
+          if (aiRes?.usedLlm && aiRes.text) {
+            cleaned =
+              input.mode === 'command'
+                ? aiRes.text
+                : cleanDictatedText({
+                    rawText: aiRes.text,
+                    intensity: 'light',
+                    tone,
+                    dictionary: store.dictionary,
+                    snippets: [],
+                    preserveMathAndCode: store.settings.preserveMathAndCode ?? true,
+                  });
+          }
+        } catch {
+          // Graceful fallback to deterministic rule-based cleanup if Ollama is stopped or key absent
+        }
+      }
+    }
 
     const words = countWords(cleaned);
     const entry: DictationEntry = {
@@ -810,5 +869,27 @@ export const dataLayer = {
       return res;
     }
     return { canceled: false, merged: store };
+  },
+
+  async checkOllamaStatus(url?: string): Promise<{ running: boolean; url: string; models: string[]; error?: string }> {
+    const cleanUrl = (url || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+    const bridge = getDesktopBridge();
+    if (bridge?.checkOllamaStatus) {
+      return bridge.checkOllamaStatus(cleanUrl);
+    }
+    try {
+      const res = await fetch(`${cleanUrl}/api/tags`);
+      if (!res.ok) return { running: false, url: cleanUrl, models: [], error: `HTTP ${res.status}` };
+      const json = (await res.json()) as { models?: Array<{ name?: string }> };
+      const models = (json.models || []).map((m) => String(m.name || '')).filter(Boolean);
+      return { running: true, url: cleanUrl, models };
+    } catch {
+      return {
+        running: false,
+        url: cleanUrl,
+        models: [],
+        error: 'Ollama not detected locally (install Ollama and run `ollama pull llama3.2:3b`)',
+      };
+    }
   },
 };

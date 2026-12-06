@@ -21,8 +21,10 @@ import { KeycapShortcutRecorder } from '../components/ui/KeycapShortcutRecorder'
 import { StatusBanner } from '../components/ui/StatusBanner';
 import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 import type {
+  ByokLlmProvider,
   ByokProvider,
   CleanupIntensity,
+  LlmPostProcessMode,
   LocalModelId,
   LocalRuntimeStatus,
   RelayBarDockPosition,
@@ -46,6 +48,7 @@ export function SettingsPage({ section }: SettingsPageProps) {
     clearAllHistory,
     getLocalRuntimeStatus,
     downloadLocalRuntime,
+    checkOllamaStatus,
     getSyncStatus,
     configureSync,
     pickSyncFolder,
@@ -63,6 +66,9 @@ export function SettingsPage({ section }: SettingsPageProps) {
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgressEvent | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [ollamaStatus, setOllamaStatus] = useState<{ running: boolean; models: string[]; error?: string } | null>(null);
+  const [ollamaUrlDraft, setOllamaUrlDraft] = useState('');
+  const [ollamaModelDraft, setOllamaModelDraft] = useState('');
   const [syncConfig, setSyncConfig] = useState<SyncConfig | null>(null);
   const [syncPassphrase, setSyncPassphrase] = useState('');
   const [syncEndpointInput, setSyncEndpointInput] = useState('');
@@ -468,9 +474,10 @@ export function SettingsPage({ section }: SettingsPageProps) {
                         }}
                         className="w-full rounded-md border border-border-input bg-bg px-3 py-1.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
                       >
-                        <option value="openai">OpenAI Whisper</option>
+                        <option value="openai">OpenAI Whisper / GPT-4o-mini</option>
                         <option value="deepgram">Deepgram Nova Streaming</option>
-                        <option value="groq">Groq Whisper Large-v3</option>
+                        <option value="groq">Groq Whisper / Llama 3.3</option>
+                        <option value="gemini">Google Gemini 2.0 Flash</option>
                       </select>
                     </div>
                     <div className="space-y-1">
@@ -499,6 +506,128 @@ export function SettingsPage({ section }: SettingsPageProps) {
                     )}
                   </div>
                 </form>
+              )}
+            </div>
+          </DataCard>
+
+          <DataCard
+            title="AI Semantic Cleanup (Local Ollama / BYOK LLM)"
+            subtitle="Optional LLM pass right behind whisper.cpp to rewrite messy speech smoothly and power Command Mode"
+            badge={<Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />}
+          >
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label htmlFor="llm-mode-select" className="text-xs font-medium text-muted">
+                  Post-processing AI engine
+                </label>
+                <select
+                  id="llm-mode-select"
+                  value={s.llmMode || 'off'}
+                  onChange={(e) =>
+                    void updateSettings({ llmMode: e.target.value as LlmPostProcessMode })
+                  }
+                  className="w-full rounded-md border border-border-input bg-bg px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <option value="off">Rule-Based Cleanup Only (Fastest · Zero extra RAM)</option>
+                  <option value="ollama">Local Ollama (llama3.2 / qwen2.5 — 100% Offline)</option>
+                  <option value="byok_llm">BYOK Cloud LLM (OpenAI / Groq / Gemini)</option>
+                </select>
+              </div>
+
+              {(s.llmMode || 'off') === 'ollama' && (
+                <div className="space-y-3 rounded-md border border-border bg-surface p-3.5">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label htmlFor="ollama-url" className="text-xs font-medium text-muted">
+                        Ollama Endpoint URL
+                      </label>
+                      <input
+                        id="ollama-url"
+                        type="url"
+                        value={ollamaUrlDraft || s.ollamaUrl || 'http://127.0.0.1:11434'}
+                        onChange={(e) => setOllamaUrlDraft(e.target.value)}
+                        onBlur={() => {
+                          if (ollamaUrlDraft.trim()) {
+                            void updateSettings({ ollamaUrl: ollamaUrlDraft.trim() });
+                          }
+                        }}
+                        className="w-full rounded-md border border-border-input bg-bg px-3 py-1.5 text-sm font-mono text-text focus-visible:outline-2 focus-visible:outline-accent"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="ollama-model" className="text-xs font-medium text-muted">
+                        Ollama Model (llama3.2 / qwen2.5)
+                      </label>
+                      <select
+                        id="ollama-model"
+                        value={ollamaModelDraft || s.ollamaModel || 'llama3.2:3b'}
+                        onChange={(e) => {
+                          setOllamaModelDraft(e.target.value);
+                          void updateSettings({ ollamaModel: e.target.value });
+                        }}
+                        className="w-full rounded-md border border-border-input bg-bg px-3 py-1.5 text-sm font-mono text-text focus-visible:outline-2 focus-visible:outline-accent"
+                      >
+                        <option value="llama3.2:3b">llama3.2:3b (~2.0 GB · Meta Llama 3.2)</option>
+                        <option value="llama3.2:1b">llama3.2:1b (~1.3 GB · Ultra-light)</option>
+                        <option value="qwen2.5:3b">qwen2.5:3b (~1.9 GB · Qwen 2.5)</option>
+                        <option value="qwen2.5:1.5b">qwen2.5:1.5b (~1.0 GB · Fast CPU)</option>
+                        <option value="qwen2.5:7b">qwen2.5:7b (~4.7 GB · Highest quality)</option>
+                        {(ollamaStatus?.models || [])
+                          .filter((m) => !['llama3.2:3b', 'llama3.2:1b', 'qwen2.5:3b', 'qwen2.5:1.5b', 'qwen2.5:7b'].includes(m))
+                          .map((m) => (
+                            <option key={m} value={m}>
+                              {m} (installed)
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-muted">
+                      {ollamaStatus
+                        ? ollamaStatus.running
+                          ? `Connected · ${ollamaStatus.models.length} local model(s) ready`
+                          : ollamaStatus.error || 'Ollama not running'
+                        : 'Click Check Ollama to detect local models (`ollama pull llama3.2:3b`)'}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        void checkOllamaStatus(ollamaUrlDraft || s.ollamaUrl).then((st) => {
+                          setOllamaStatus(st);
+                          if (st.running) {
+                            showToast('success', `Ollama detected (${st.models.length} models).`);
+                          } else {
+                            showToast('warning', st.error || 'Ollama not reachable on 127.0.0.1:11434');
+                          }
+                        })
+                      }
+                    >
+                      Check Ollama
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {(s.llmMode || 'off') === 'byok_llm' && (
+                <div className="space-y-2 rounded-md border border-border bg-surface p-3.5">
+                  <label htmlFor="byok-llm-provider" className="text-xs font-medium text-muted">
+                    BYOK Cloud LLM Provider (uses encrypted key saved above)
+                  </label>
+                  <select
+                    id="byok-llm-provider"
+                    value={s.byokLlmProvider || 'openai'}
+                    onChange={(e) =>
+                      void updateSettings({ byokLlmProvider: e.target.value as ByokLlmProvider })
+                    }
+                    className="w-full rounded-md border border-border-input bg-bg px-3 py-1.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <option value="openai">OpenAI GPT-4o-mini</option>
+                    <option value="groq">Groq Llama 3.3 70B Versatile</option>
+                    <option value="gemini">Google Gemini 2.0 Flash</option>
+                  </select>
+                </div>
               )}
             </div>
           </DataCard>

@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   transcribeByok: (payload) => ipcRenderer.invoke('byok:transcribe', payload),
   getLocalSttStatus: () => ipcRenderer.invoke('stt:local-status'),
   downloadLocalRuntime: (modelId) => ipcRenderer.invoke('stt:download-runtime', modelId),
+  checkOllamaStatus: (url) => ipcRenderer.invoke('llm:ollama-status', url),
+  postProcessWithLlm: (payload) => ipcRenderer.invoke('llm:post-process', payload),
   onDownloadProgress: (listener) => {
     const wrapped = (_evt, payload) => listener(payload);
     ipcRenderer.on('stt:download-progress', wrapped);

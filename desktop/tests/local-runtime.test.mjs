@@ -13,6 +13,7 @@ const { LocalStateStore } = require('../electron/localStateStore.cjs');
 const { ByokCredentialStore } = require('../electron/credentialStore.cjs');
 const { LocalWhisperRunner } = require('../electron/localWhisperRunner.cjs');
 const { SyncEngine, encryptSyncBundle, decryptSyncBundle, mergeWorkspacePayloads } = require('../electron/syncEngine.cjs');
+const { checkOllamaStatus, postProcessWithLlm } = require('../electron/llmPostProcessor.cjs');
 const { VK_MAP, parseHotkeyToVirtualKeys } = require('../electron/win32InputHook.cjs');
 const { WasapiMeetingBridge, extractLearnedDictionaryTerms } = require('../electron/wasapiBridge.cjs');
 
@@ -254,5 +255,75 @@ test('SyncEngine encrypts bundles with PBKDF2+AES-256-GCM and merges multi-devic
     assert.throws(() => encryptSyncBundle({}, '123'), /at least 6/i);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('LlmPostProcessor queries Ollama tags and rewrites via Ollama or BYOK OpenAI/Gemini/Groq cleanly', async () => {
+  const server = http.createServer(async (req, res) => {
+    if (req.url === '/api/tags') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ models: [{ name: 'llama3.2:3b' }, { name: 'qwen2.5:3b' }] }));
+      return;
+    }
+    if (req.url === '/api/chat') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          message: { content: 'Let us deploy the SQLite build to production today.' },
+        })
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const status = await checkOllamaStatus(baseUrl);
+    assert.equal(status.running, true);
+    assert.deepEqual(status.models, ['llama3.2:3b', 'qwen2.5:3b']);
+
+    const ollamaRes = await postProcessWithLlm({
+      mode: 'ollama',
+      ollamaUrl: baseUrl,
+      ollamaModel: 'llama3.2:3b',
+      rawText: 'uh let us um deploy the sqlite build today',
+      tone: 'formal',
+      appProcess: 'Outlook.exe',
+      dictionaryTerms: ['SQLite'],
+      preserveMathAndCode: true,
+    });
+    assert.equal(ollamaRes.usedLlm, true);
+    assert.equal(ollamaRes.provider, 'ollama:llama3.2:3b');
+    assert.equal(ollamaRes.text, 'Let us deploy the SQLite build to production today.');
+
+    const mockFetch = async () => ({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: 'Concise summary ready.' } }],
+      }),
+    });
+    const byokRes = await postProcessWithLlm({
+      mode: 'byok_llm',
+      byokProvider: 'groq',
+      byokSecret: 'gsk_test_123456',
+      rawText: 'make this shorter',
+      selectedText: 'A very long draft email body.',
+      isCommand: true,
+      fetchFn: mockFetch,
+    });
+    assert.equal(byokRes.usedLlm, true);
+    assert.equal(byokRes.provider, 'byok:llama-3.3-70b-versatile');
+    assert.equal(byokRes.text, 'Concise summary ready.');
+
+    const offRes = await postProcessWithLlm({ mode: 'off', rawText: 'hello' });
+    assert.equal(offRes.usedLlm, false);
+    assert.equal(offRes.text, null);
+  } finally {
+    server.close();
   }
 });

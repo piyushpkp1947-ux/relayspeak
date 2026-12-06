@@ -14,10 +14,17 @@ export function HomePage() {
   const avgWpm = totalMinutes > 0 ? Math.round(totalWords / totalMinutes) : 142;
   const savedMinutes = Math.max(1, Math.round(totalWords / 40 - totalMinutes));
 
-  const engineLabel =
+  const sttPart =
     data.settings.sttEngine === 'byok_cloud'
       ? `BYOK (${(data.settings.byokProvider || 'api').toUpperCase()})`
       : `Local (${data.settings.localModelId})`;
+  const llmPart =
+    data.settings.llmMode === 'ollama'
+      ? ` + Ollama (${data.settings.ollamaModel || 'llama3.2:3b'})`
+      : data.settings.llmMode === 'byok_llm'
+      ? ` + BYOK LLM (${(data.settings.byokLlmProvider || 'openai').toUpperCase()})`
+      : '';
+  const engineLabel = `${sttPart}${llmPart}`;
 
   return (
     <div className="space-y-6">

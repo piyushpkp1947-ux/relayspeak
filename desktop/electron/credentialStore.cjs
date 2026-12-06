@@ -2,7 +2,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ALLOWED_PROVIDERS = new Set(['openai', 'deepgram', 'groq']);
+const ALLOWED_PROVIDERS = new Set(['openai', 'deepgram', 'groq', 'gemini']);
 
 /**
  * Stores BYOK API keys encrypted at rest using Electron safeStorage (Windows DPAPI)

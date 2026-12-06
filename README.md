@@ -7,7 +7,7 @@
 ## Why RelaySpeak?
 
 - **Pure Standalone Desktop App:** Opens directly into your local SQLite (`node:sqlite`) workspace—zero sign-up gates, zero cloud sync dependency, and unlimited dictation.
-- **1-Click `whisper-cli.exe` + GGML Downloader:** Install `whisper-cli.exe` and `ggml-tiny.en.bin` or `ggml-base.en.bin` directly inside **Privacy & Local AI** settings to transcribe 100% offline.
+- **1-Click `whisper-cli.exe` + GGML Downloader & Optional Ollama / BYOK LLM Cleanup:** Transcribe offline via `whisper.cpp`, and optionally enable a local **Ollama (`llama3.2` / `qwen2.5`)** or **BYOK Cloud LLM** (`OpenAI`, `Groq`, `Gemini`) post-processor for full semantic rewriting and Command Mode while keeping math, code, and dictionary terms verbatim.
 - **Optional BYOK Cloud Providers:** Store your own OpenAI, Deepgram, or Groq key encrypted via Electron `safeStorage` / Windows DPAPI.
 - **Zero Screenshots & Mic-Only-On-Hold:** Active-window tone detection reads only the foreground process name/title (`desktop/electron/win32Bridge.cjs`). Audio capture opens only while holding your shortcut.
 - **F1–F12 & Mouse4/Mouse5 Hotkeys:** Global single-key function shortcuts, extra mouse side buttons, or standard chords with VS Code / PowerShell safe-paste protection.

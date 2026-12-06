@@ -1,4 +1,6 @@
 export type SttEngineMode = 'local_whisper' | 'byok_cloud';
+export type LlmPostProcessMode = 'off' | 'ollama' | 'byok_llm';
+export type ByokLlmProvider = 'openai' | 'groq' | 'gemini';
 export type SyncMode = 'off' | 'folder' | 'webdav';
 
 export interface SyncConfig {
@@ -11,7 +13,7 @@ export interface SyncConfig {
   deviceId: string;
 }
 export type LocalModelId = 'whisper-tiny.en' | 'whisper-base.en';
-export type ByokProvider = 'openai' | 'deepgram' | 'groq';
+export type ByokProvider = 'openai' | 'deepgram' | 'groq' | 'gemini';
 export type RelayBarDockPosition =
   | 'bottom-center'
   | 'bottom-left'
@@ -52,6 +54,10 @@ export interface AppSettings {
   byokProvider: ByokProvider | null;
   byokKeyStored: boolean;
   byokKeyLast4: string;
+  llmMode: LlmPostProcessMode;
+  ollamaUrl: string;
+  ollamaModel: string;
+  byokLlmProvider: ByokLlmProvider;
   pushToTalkKeys: string;
   handsFreeKeys: string;
   commandModeKeys: string;

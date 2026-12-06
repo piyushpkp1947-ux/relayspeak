@@ -88,4 +88,18 @@ test.describe('F09 Privacy-First Local/BYOK, Ergonomics & Audio Recovery Differe
     await page.getByRole('button', { name: /save & sync now/i }).click();
     await expect(page.getByText(/encrypted e2ee sync completed cleanly/i)).toBeVisible();
   });
+
+  test('F09-H5 Optional Local Ollama (llama3.2/qwen2.5) and BYOK LLM post-processor switcher in S14', async ({ page }) => {
+    await page.goto('/?screen=S14');
+    await page.getByLabel(/post-processing ai engine/i).selectOption('ollama');
+    await expect(page.getByLabel(/ollama endpoint url/i)).toHaveValue('http://127.0.0.1:11434');
+    await page.getByLabel(/ollama model/i).selectOption('qwen2.5:3b');
+    await expect(page.getByRole('button', { name: /check ollama/i })).toBeVisible();
+
+    await page.getByLabel(/post-processing ai engine/i).selectOption('byok_llm');
+    await page.getByLabel(/byok cloud llm provider/i).selectOption('gemini');
+
+    await page.getByRole('button', { name: /home & insights/i }).click();
+    await expect(page.getByRole('button', { name: /\+ byok llm \(gemini\)/i })).toBeVisible();
+  });
 });
