@@ -28,20 +28,22 @@ export class LiveWavRecorder {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
-        echoCancellation: true,
+        echoCancellation: false,
         noiseSuppression: true,
         autoGainControl: true,
       },
     });
 
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.audioCtx = new Ctx({ sampleRate: 16000 });
+    this.audioCtx = new Ctx();
     if (this.audioCtx.state === 'suspended') {
       await this.audioCtx.resume();
     }
-    this.sampleRate = this.audioCtx.sampleRate || 16000;
+    this.sampleRate = this.audioCtx.sampleRate || 48000;
     this.source = this.audioCtx.createMediaStreamSource(this.stream);
     this.processor = this.audioCtx.createScriptProcessor(4096, 1, 1);
+    const silentSink = this.audioCtx.createGain();
+    silentSink.gain.value = 0;
 
     this.processor.onaudioprocess = (evt) => {
       if (!this.recording) return;
@@ -61,7 +63,8 @@ export class LiveWavRecorder {
     };
 
     this.source.connect(this.processor);
-    this.processor.connect(this.audioCtx.destination);
+    this.processor.connect(silentSink);
+    silentSink.connect(this.audioCtx.destination);
     this.startedAt = Date.now();
     this.recording = true;
   }
@@ -111,14 +114,14 @@ function mergeFloatChunks(chunks: Float32Array[]): Float32Array {
 function downsampleTo16k(input: Float32Array, sourceRate: number): Float32Array {
   if (sourceRate === 16000 || input.length === 0) return input;
   const ratio = sourceRate / 16000;
-  const newLength = Math.max(1, Math.round(input.length / ratio));
+  const newLength = Math.max(1, Math.floor(input.length / ratio));
   const out = new Float32Array(newLength);
   for (let i = 0; i < newLength; i++) {
-    const srcIdx = i * ratio;
-    const low = Math.floor(srcIdx);
-    const high = Math.min(input.length - 1, low + 1);
-    const frac = srcIdx - low;
-    out[i] = input[low] * (1 - frac) + input[high] * frac;
+    const start = Math.floor(i * ratio);
+    const end = Math.min(input.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += input[j];
+    out[i] = sum / (end - start);
   }
   return out;
 }

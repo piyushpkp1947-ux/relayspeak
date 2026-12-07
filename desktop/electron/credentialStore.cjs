@@ -140,9 +140,11 @@ async function transcribeByokDirect({ secretKey, provider, audioBuffer, mimeType
       : 'https://api.openai.com/v1/audio/transcriptions';
   const model = provider === 'groq' ? 'whisper-large-v3-turbo' : 'whisper-1';
 
+  const ext = mimeType.includes('wav') ? 'wav' : mimeType.includes('ogg') ? 'ogg' : 'webm';
   const form = new FormData();
-  form.append('file', new Blob([audioBuffer], { type: mimeType }), 'dictation.webm');
+  form.append('file', new Blob([audioBuffer], { type: mimeType }), `dictation.${ext}`);
   form.append('model', model);
+  form.append('temperature', '0');
   if (language) form.append('language', language);
 
   const res = await fetch(endpoint, {
