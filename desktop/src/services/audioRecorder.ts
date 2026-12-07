@@ -36,6 +36,9 @@ export class LiveWavRecorder {
 
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.audioCtx = new Ctx({ sampleRate: 16000 });
+    if (this.audioCtx.state === 'suspended') {
+      await this.audioCtx.resume();
+    }
     this.sampleRate = this.audioCtx.sampleRate || 16000;
     this.source = this.audioCtx.createMediaStreamSource(this.stream);
     this.processor = this.audioCtx.createScriptProcessor(4096, 1, 1);

@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   importTeamPack: (payload) => ipcRenderer.invoke('sync:import-team-pack', payload),
   pickIdeWorkspace: () => ipcRenderer.invoke('ide:pick-workspace'),
   refreshIdeWorkspace: (folderPath) => ipcRenderer.invoke('ide:refresh-index', folderPath),
+  triggerOverlayAction: (action) => ipcRenderer.invoke('overlay:action', action),
   onNativeHotkey: (listener) => {
     const wrapped = (_evt, payload) => listener(payload);
     ipcRenderer.on('hotkey:native-hook', wrapped);

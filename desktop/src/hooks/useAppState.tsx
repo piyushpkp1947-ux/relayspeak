@@ -219,6 +219,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
 
     const unsubHotkey = bridge?.onNativeHotkey?.((evt) => {
+      if (evt.state === 'cancel') {
+        if (recorderRef.current?.isRecording()) {
+          void recorderRef.current.stop().catch(() => undefined);
+        }
+        setRelayBarState('idle');
+        setRelayBarMessage(undefined);
+        void bridge?.setOverlayState?.({ state: 'idle' });
+        return;
+      }
       const isStart = evt.state === 'down' || (evt.state === 'toggle' && !recorderRef.current?.isRecording());
       const isStop = evt.state === 'up' || (evt.state === 'toggle' && Boolean(recorderRef.current?.isRecording()));
 

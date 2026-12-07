@@ -53,6 +53,9 @@
       "build/icon.ico",
       "package.json"
     ],
+    "asarUnpack": [
+      "build/**/*"
+    ],
     "protocols": [
       {
         "name": "RelaySpeak",

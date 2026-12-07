@@ -60,7 +60,8 @@ const AUTO_LEARN_POLL_MS = 6_000;
 
 // Keep background Chromium renderer memory footprint bounded (<120MB idle target)
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=96');
-app.commandLine.appendSwitch('disable-backgrounding-occluded-windows', 'false');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 function computeOverlayBounds(dock) {
   const { workArea } = screen.getPrimaryDisplay();
@@ -148,6 +149,7 @@ function ensureOverlayWindow(showNow = true) {
     show: showNow && currentDock !== 'tray-hidden',
     frame: false,
     transparent: true,
+    backgroundColor: '#00000000',
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: false,
@@ -172,9 +174,15 @@ function ensureOverlayWindow(showNow = true) {
 }
 
 function createTray() {
-  const iconPath = path.join(__dirname, '../build/icon.png');
-  const icon = require('node:fs').existsSync(iconPath)
-    ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
+  const fs = require('node:fs');
+  const relIcon = process.platform === 'win32' ? '../build/icon.ico' : '../build/icon.png';
+  const rawPath = path.join(__dirname, relIcon);
+  const unpackedPath = rawPath.replace('app.asar', 'app.asar.unpacked');
+  const iconPath = fs.existsSync(unpackedPath) ? unpackedPath : rawPath;
+  const icon = fs.existsSync(iconPath)
+    ? (process.platform === 'win32'
+        ? nativeImage.createFromPath(iconPath)
+        : nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }))
     : nativeImage.createEmpty();
   tray = new Tray(icon);
   tray.setToolTip('RelaySpeak — Private Local-First Dictation');
@@ -206,10 +214,15 @@ function registerAppHotkeys(combos) {
     win32InputHook?.start(pushToTalkCombo);
   }
 
+  const commandCombo =
+    combos.command && !/^(Ctrl|Control|Win|Super|Alt|Shift|\+|\s)+$/i.test(combos.command)
+      ? combos.command
+      : 'Ctrl+Shift+K';
+
   const bindings = [
     ...(process.platform !== 'win32' && !/Mouse[345]/i.test(pushToTalkCombo) ? [['pushToTalk', pushToTalkCombo]] : []),
     ['handsFree', combos.handsFree || 'F9'],
-    ['command', combos.command || 'Ctrl+Win+Alt'],
+    ['command', commandCombo],
     ['scratchpad', combos.scratchpad || 'Ctrl+Shift+Space'],
   ];
 
@@ -231,6 +244,17 @@ function registerAppHotkeys(combos) {
     } catch {
       conflicts.push({ name, combo });
     }
+  }
+  // Always register CommandOrControl+Space as a reliable fallback on laptops where F8/F9 are media keys
+  try {
+    globalShortcut.register('CommandOrControl+Space', () => {
+      const ov = ensureOverlayWindow(true);
+      ov.showInactive();
+      ov.webContents.send('hotkey:native-hook', { action: 'handsFree', state: 'toggle', combo: 'Ctrl+Space' });
+      mainWindow?.webContents.send('hotkey:native-hook', { action: 'handsFree', state: 'toggle', combo: 'Ctrl+Space' });
+    });
+  } catch {
+    // Ignore if already claimed by another app
   }
   return { ok: conflicts.length === 0, conflicts };
 }
@@ -503,6 +527,16 @@ function registerIpcHandlers() {
       }
       scheduleOverlaySuspension();
     }
+    return { ok: true };
+  });
+
+  ipcMain.handle('overlay:action', (_evt, action) => {
+    const state = action === 'start' ? 'down' : action === 'stop' ? 'up' : 'cancel';
+    mainWindow?.webContents.send('hotkey:native-hook', {
+      action: 'handsFree',
+      state,
+      combo: 'Overlay',
+    });
     return { ok: true };
   });
 

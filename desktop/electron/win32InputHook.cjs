@@ -76,11 +76,26 @@ public static class VkWatcher {
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
 }
 "@
-$down = $false
+$downMain = $false
+$downCtrlWin = $false
+$downCtrlSpace = $false
 while ($true) {
-  $pressed = ${expr}
-  if ($pressed -and -not $down) { $down = $true; Write-Output "DOWN" }
-  elseif (-not $pressed -and $down) { $down = $false; Write-Output "UP" }
+  $pressedMain = ${expr}
+  if ($pressedMain -and -not $downMain) { $downMain = $true; [Console]::WriteLine("DOWN"); [Console]::Out.Flush() }
+  elseif (-not $pressedMain -and $downMain) { $downMain = $false; [Console]::WriteLine("UP"); [Console]::Out.Flush() }
+
+  $ctrl = (([VkWatcher]::GetAsyncKeyState(0x11) -band 0x8000) -ne 0)
+  $win = ((([VkWatcher]::GetAsyncKeyState(0x5B) -band 0x8000) -ne 0) -or (([VkWatcher]::GetAsyncKeyState(0x5C) -band 0x8000) -ne 0))
+  $space = (([VkWatcher]::GetAsyncKeyState(0x20) -band 0x8000) -ne 0)
+
+  $pressedCtrlWin = ($ctrl -and $win)
+  if ($pressedCtrlWin -and -not $downCtrlWin) { $downCtrlWin = $true; [Console]::WriteLine("DOWN_CTRLWIN"); [Console]::Out.Flush() }
+  elseif (-not $pressedCtrlWin -and $downCtrlWin) { $downCtrlWin = $false; [Console]::WriteLine("UP_CTRLWIN"); [Console]::Out.Flush() }
+
+  $pressedCtrlSpace = ($ctrl -and $space)
+  if ($pressedCtrlSpace -and -not $downCtrlSpace) { $downCtrlSpace = $true; [Console]::WriteLine("TOGGLE_CTRLSPACE"); [Console]::Out.Flush() }
+  elseif (-not $pressedCtrlSpace -and $downCtrlSpace) { $downCtrlSpace = $false }
+
   Start-Sleep -Milliseconds 35
 }
 `;
@@ -94,6 +109,14 @@ while ($true) {
         const trimmed = line.trim();
         if (trimmed === 'DOWN' || trimmed === 'UP') {
           this.onEvent?.({ action: 'pushToTalk', state: trimmed.toLowerCase(), combo: clean });
+        } else if (trimmed === 'DOWN_CTRLWIN' || trimmed === 'UP_CTRLWIN') {
+          this.onEvent?.({
+            action: 'pushToTalk',
+            state: trimmed === 'DOWN_CTRLWIN' ? 'down' : 'up',
+            combo: 'Ctrl+Win',
+          });
+        } else if (trimmed === 'TOGGLE_CTRLSPACE') {
+          this.onEvent?.({ action: 'handsFree', state: 'toggle', combo: 'Ctrl+Space' });
         }
       }
     });

@@ -8,6 +8,13 @@ export function RelayBarOverlayPage() {
   const [message, setMessage] = useState<string | undefined>(undefined);
 
   useEffect(() => {
+    if (!isDebugPreview) {
+      document.documentElement.style.background = 'transparent';
+      document.body.style.background = 'transparent';
+    }
+  }, [isDebugPreview]);
+
+  useEffect(() => {
     const bridge = (
       window as unknown as {
         desktopBridge?: {
@@ -42,9 +49,18 @@ export function RelayBarOverlayPage() {
         state={state}
         level={level}
         message={message}
-        onStart={() => setState('listening-waveform')}
-        onStop={() => setState('processing')}
-        onCancel={() => setState('idle')}
+        onStart={() => {
+          setState('listening-waveform');
+          void (window as unknown as { desktopBridge?: { triggerOverlayAction?: (a: string) => Promise<unknown> } }).desktopBridge?.triggerOverlayAction?.('start');
+        }}
+        onStop={() => {
+          setState('processing');
+          void (window as unknown as { desktopBridge?: { triggerOverlayAction?: (a: string) => Promise<unknown> } }).desktopBridge?.triggerOverlayAction?.('stop');
+        }}
+        onCancel={() => {
+          setState('idle');
+          void (window as unknown as { desktopBridge?: { triggerOverlayAction?: (a: string) => Promise<unknown> } }).desktopBridge?.triggerOverlayAction?.('cancel');
+        }}
       />
       {isDebugPreview && (
         <div className="flex flex-wrap justify-center gap-1.5 rounded-lg border border-border bg-bg p-2 shadow-card">
