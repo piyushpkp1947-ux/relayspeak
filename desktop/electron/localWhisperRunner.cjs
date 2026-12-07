@@ -62,6 +62,10 @@ function downloadToFile(url, destPath, onProgress, maxRedirects = 5) {
         ) {
           res.resume();
           const nextUrl = new URL(res.headers.location, url).toString();
+          if (!/^https?:/i.test(nextUrl)) {
+            reject(new Error(`Blocked non-HTTP redirect scheme: ${nextUrl}`));
+            return;
+          }
           resolve(downloadToFile(nextUrl, destPath, onProgress, maxRedirects - 1));
           return;
         }

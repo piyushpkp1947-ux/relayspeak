@@ -131,10 +131,13 @@ async function postProcessWithLlm({
     }
 
     if (byokProvider === 'gemini') {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(byokSecret)}`;
+      const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
       const res = await fetchFn(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': byokSecret,
+        },
         signal: AbortSignal.timeout(12_000),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },

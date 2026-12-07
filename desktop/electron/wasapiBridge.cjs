@@ -92,7 +92,7 @@ Get-CimInstance Win32_SoundDevice | Select-Object Name,Status | ConvertTo-Json -
   }
 
   startSession(meetingId, title = 'Untitled Meeting') {
-    const safeId = String(meetingId || `mtg_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeId = String(meetingId || `mtg_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '') || `mtg_${Date.now()}`;
     const filePath = path.join(this.recordingsDir, `${safeId}.webm`);
     const meta = {
       meetingId: safeId,
@@ -105,7 +105,7 @@ Get-CimInstance Win32_SoundDevice | Select-Object Name,Status | ConvertTo-Json -
   }
 
   finishSession(meetingId, audioBuffer = null) {
-    const safeId = String(meetingId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeId = String(meetingId || '').replace(/[^a-zA-Z0-9_-]/g, '') || `mtg_${Date.now()}`;
     const meta = this.activeSessions.get(safeId) || {
       meetingId: safeId,
       filePath: path.join(this.recordingsDir, `${safeId}.webm`),

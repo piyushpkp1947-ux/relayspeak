@@ -125,6 +125,7 @@ async function transcribeByokDirect({ secretKey, provider, audioBuffer, mimeType
           Authorization: `Token ${secretKey}`,
           'Content-Type': mimeType,
         },
+        signal: AbortSignal.timeout(30_000),
         body: audioBuffer,
       }
     );
@@ -147,6 +148,7 @@ async function transcribeByokDirect({ secretKey, provider, audioBuffer, mimeType
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { Authorization: `Bearer ${secretKey}` },
+    signal: AbortSignal.timeout(30_000),
     body: form,
   });
   if (!res.ok) throw new Error(`${provider} STT failed (${res.status}).`);

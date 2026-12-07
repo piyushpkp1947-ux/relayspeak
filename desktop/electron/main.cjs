@@ -111,6 +111,12 @@ function createMainWindow() {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowed = IS_DEV ? targetUrl.startsWith(DEV_URL) : targetUrl.startsWith('file://');
+    if (!allowed) event.preventDefault();
+  });
+
   mainWindow.on('close', (event) => {
     if (!app.isQuitting) {
       event.preventDefault();
@@ -159,11 +165,16 @@ function ensureOverlayWindow(showNow = true) {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: true,
+      backgroundThrottling: false,
     },
   });
 
   overlayWindow.setAlwaysOnTop(true, 'floating');
+  overlayWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  overlayWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowed = IS_DEV ? targetUrl.startsWith(DEV_URL) : targetUrl.startsWith('file://');
+    if (!allowed) event.preventDefault();
+  });
 
   if (IS_DEV) {
     overlayWindow.loadURL(`${DEV_URL}/overlay`);
@@ -302,7 +313,7 @@ function registerIpcHandlers() {
   ipcMain.handle('state:save', (_evt, payload) => {
     if (payload?.settings) {
       currentDock = payload.settings.relayBarDock || currentDock;
-      suspendOverlayWhenIdle = payload.settings.suspendOverlayWhenIdle ?? true;
+      suspendOverlayWhenIdle = payload.settings.suspendOverlayWhenIdle ?? false;
       autoLearnEnabled = payload.settings.autoLearnDictionary ?? true;
     }
     return stateStore ? stateStore.savePayload(payload) : { ok: false };
@@ -361,6 +372,7 @@ function registerIpcHandlers() {
     credentialStore.clearKey(provider)
   );
   ipcMain.handle('byok:transcribe', async (_evt, payload) => {
+    if (!payload?.buffer) return { transcript: '' };
     const secretKey = credentialStore.getSecret(payload.provider);
     const transcript = await transcribeByokDirect({
       secretKey,
@@ -389,9 +401,17 @@ function registerIpcHandlers() {
       return { ok: false, status: localWhisperRunner.getStatus(), error: message };
     }
   });
-  ipcMain.handle('stt:local-transcribe', (_evt, payload) =>
-    localWhisperRunner.transcribeFile(payload.wavPath, payload.modelId)
-  );
+  ipcMain.handle('stt:local-transcribe', (_evt, payload) => {
+    const wavPath = typeof payload?.wavPath === 'string' ? path.resolve(payload.wavPath) : '';
+    const tempRoot = path.resolve(os.tmpdir());
+    const userRoot = path.resolve(app.getPath('userData'));
+    const inAllowedRoot =
+      wavPath.startsWith(`${tempRoot}${path.sep}`) || wavPath.startsWith(`${userRoot}${path.sep}`);
+    if (!wavPath || !inAllowedRoot || path.extname(wavPath).toLowerCase() !== '.wav' || !fs.existsSync(wavPath)) {
+      throw new Error('Invalid local WAV audio file path.');
+    }
+    return localWhisperRunner.transcribeFile(wavPath, payload?.modelId);
+  });
 
   ipcMain.handle('stt:transcribe-wav-buffer', async (_evt, payload) => {
     const wavBuf = Buffer.from(payload?.wavBuffer || []);
@@ -618,7 +638,21 @@ function registerIpcHandlers() {
   });
 }
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   app.setAsDefaultProtocolClient('relayspeak');
   const userDataDir = app.getPath('userData');
   stateStore = new LocalStateStore(userDataDir);

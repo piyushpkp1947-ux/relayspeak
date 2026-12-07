@@ -177,7 +177,7 @@ async function insertTextIntoActiveWindow({ clipboard, text, restoreClipboard = 
         } catch {
           // ignore transient clipboard lock
         }
-      }, 180);
+      }, 350);
     }
     const method =
       process.platform === 'darwin'

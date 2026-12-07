@@ -64,7 +64,7 @@ class LocalRecoveryStore {
   }
 
   saveClip(entryId, buffer, durationMs = 0, mimeType = 'audio/webm') {
-    const safeId = entryId.replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeId = String(entryId || '').replace(/[^a-zA-Z0-9_-]/g, '') || `clip_${Date.now()}`;
     const plain = Buffer.from(buffer);
     const encryptedPayload = this._encrypt(plain);
     const filePath = path.join(this.clipsDir, `${safeId}.audio.enc`);

@@ -36,8 +36,15 @@ function encryptSyncBundle(payload, passphrase) {
   });
 }
 
+function safeJsonParse(rawText) {
+  return JSON.parse(rawText, (key, value) => {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return undefined;
+    return value;
+  });
+}
+
 function decryptSyncBundle(envelopeRaw, passphrase) {
-  const envelope = typeof envelopeRaw === 'string' ? JSON.parse(envelopeRaw) : envelopeRaw;
+  const envelope = typeof envelopeRaw === 'string' ? safeJsonParse(envelopeRaw) : envelopeRaw;
   if (!envelope || envelope.app !== 'relayspeak' || envelope.version !== 1) {
     throw new Error('Unrecognized RelaySpeak encrypted sync bundle.');
   }
@@ -59,7 +66,7 @@ function decryptSyncBundle(envelopeRaw, passphrase) {
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAuthTag(tag);
   const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
-  return JSON.parse(plain);
+  return safeJsonParse(plain);
 }
 
 function itemTimestamp(item) {
@@ -227,7 +234,7 @@ class SyncEngine {
       if (!cfg.endpointUrl || !/^https?:\/\//i.test(cfg.endpointUrl)) {
         throw new Error('Enter a valid HTTP/HTTPS WebDAV sync file URL.');
       }
-      const getRes = await fetch(cfg.endpointUrl, { method: 'GET' });
+      const getRes = await fetch(cfg.endpointUrl, { method: 'GET', signal: AbortSignal.timeout(15_000) });
       if (getRes.ok) {
         const text = await getRes.text();
         if (text.trim()) {
@@ -251,6 +258,7 @@ class SyncEngine {
       const putRes = await fetch(cfg.endpointUrl, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15_000),
         body: encrypted,
       });
       if (!putRes.ok) {
@@ -279,7 +287,7 @@ class SyncEngine {
   }
 
   parseTeamPack(rawText, passphrase = '') {
-    const parsed = JSON.parse(rawText);
+    const parsed = safeJsonParse(rawText);
     if (parsed.kdf === 'pbkdf2-sha256') {
       if (!passphrase.trim()) {
         throw new Error('Passphrase required to unlock encrypted team pack.');

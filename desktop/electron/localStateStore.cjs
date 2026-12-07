@@ -60,9 +60,17 @@ class LocalStateStore {
     return row ? row.value : null;
   }
 
+  _safeParse(raw, fallback) {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return fallback;
+    }
+  }
+
   readCollection(table) {
     const rows = this.db.prepare(`SELECT data FROM ${table} ORDER BY sort_index ASC`).all();
-    return rows.map((r) => JSON.parse(r.data));
+    return rows.map((r) => this._safeParse(r.data, null)).filter(Boolean);
   }
 
   writeCollection(table, items) {
@@ -81,7 +89,7 @@ class LocalStateStore {
     const onboardingStep = this.readMeta('onboarding_step') || 'complete';
     return {
       onboardingStep,
-      settings: settingsRaw ? JSON.parse(settingsRaw) : {},
+      settings: settingsRaw ? this._safeParse(settingsRaw, {}) : {},
       history: this.readCollection('dictation_history'),
       dictionary: this.readCollection('dictionary_entries'),
       snippets: this.readCollection('snippets'),
