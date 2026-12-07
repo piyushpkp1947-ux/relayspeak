@@ -117,18 +117,50 @@ class LocalWhisperRunner {
   constructor(baseDir) {
     this.modelsDir = path.join(baseDir, 'models');
     fs.mkdirSync(this.modelsDir, { recursive: true });
+    const appData = process.env.APPDATA ? path.resolve(process.env.APPDATA) : '';
+    const resolvedBase = path.resolve(baseDir);
+    this.legacyModelsDir =
+      appData && resolvedBase.startsWith(`${appData}${path.sep}`)
+        ? path.join(appData, 'RelaySpeak', 'models')
+        : null;
     this.binaryName = process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli';
     this.binaryPath = path.join(this.modelsDir, this.binaryName);
   }
 
+  _modelCandidatePaths(filename) {
+    const dirs = [this.modelsDir];
+    if (this.legacyModelsDir && this.legacyModelsDir !== this.modelsDir) {
+      dirs.push(this.legacyModelsDir);
+    }
+    return dirs.map((d) => path.join(d, filename));
+  }
+
+  _resolveModelFile(modelId = 'whisper-base.en') {
+    const filename = MODEL_FILES[modelId] || MODEL_FILES['whisper-base.en'];
+    for (const candidate of this._modelCandidatePaths(filename)) {
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    // Fallback to any installed GGML model so local dictation works if user switches models before downloading
+    for (const fallbackFile of Object.values(MODEL_FILES)) {
+      for (const candidate of this._modelCandidatePaths(fallbackFile)) {
+        if (fs.existsSync(candidate)) return candidate;
+      }
+    }
+    return null;
+  }
+
   _activeBinaryPath() {
     if (fs.existsSync(this.binaryPath)) return this.binaryPath;
+    if (this.legacyModelsDir) {
+      const legacyBin = path.join(this.legacyModelsDir, this.binaryName);
+      if (fs.existsSync(legacyBin)) return legacyBin;
+    }
     return resolveSystemBinary();
   }
 
   getStatus() {
     const installedModels = Object.entries(MODEL_FILES)
-      .filter(([, filename]) => fs.existsSync(path.join(this.modelsDir, filename)))
+      .filter(([, filename]) => this._modelCandidatePaths(filename).some((p) => fs.existsSync(p)))
       .map(([id]) => id);
     const activeBin = this._activeBinaryPath();
     const hasBinary = Boolean(activeBin);
@@ -241,9 +273,9 @@ class LocalWhisperRunner {
   }
 
   async transcribeFile(wavPath, modelId = 'whisper-base.en') {
-    const modelFile = path.join(this.modelsDir, MODEL_FILES[modelId] || MODEL_FILES['whisper-base.en']);
+    const modelFile = this._resolveModelFile(modelId);
     const bin = this._activeBinaryPath();
-    if (!bin || !fs.existsSync(modelFile)) {
+    if (!bin || !modelFile || !fs.existsSync(modelFile)) {
       throw new Error(
         `Local offline binary or model missing in ${this.modelsDir}. Download the GGML model in Privacy & Local AI settings.`
       );

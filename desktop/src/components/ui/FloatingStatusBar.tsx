@@ -45,7 +45,7 @@ export function FloatingStatusBar({
       role="region"
       aria-label="Floating dictation status bar"
       className={[
-        'inline-flex items-center justify-between gap-3 rounded-pill border border-overlay-border bg-overlay-bg text-overlay-text shadow-overlay',
+        'inline-flex max-w-[300px] overflow-hidden items-center justify-between gap-3 rounded-pill border border-overlay-border bg-overlay-bg text-overlay-text shadow-overlay',
         minWidth,
       ].join(' ')}
     >

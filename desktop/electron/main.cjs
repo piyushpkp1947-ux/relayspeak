@@ -159,6 +159,10 @@ function ensureOverlayWindow(showNow = true) {
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: false,
+    thickFrame: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
     focusable: false,
     hasShadow: false,
     webPreferences: {
