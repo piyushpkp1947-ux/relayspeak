@@ -1,8 +1,24 @@
 # RelaySpeak
 
-> Local-first, open-source voice dictation for **Windows, macOS & Linux** (plus an installable **iOS/Android PWA Companion**) powered by `whisper.cpp`, zero-knowledge **AES-256-GCM** cross-device/team sync, and optional DPAPI/Keychain BYOK providers. Zero accounts, zero subscriptions, zero screenshots.
+> **Studio-grade, open-source AI voice dictation for Windows, macOS & Linux.** Plug in your own free API key (Groq / Deepgram / OpenAI / Gemini) for **instant, ultra-accurate dictation in 60 seconds** — or run **100% offline** with `whisper.cpp` + Ollama. Zero accounts, zero subscriptions, zero screenshots.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Cross-Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-111827.svg)](https://github.com/piyushpkp1947-ux/relayspeak/releases)
+[![Privacy](https://img.shields.io/badge/Privacy-Zero%20Telemetry%20%7C%20Local%20SQLite-16a34a.svg)](#why-relayspeak)
 
 ![RelaySpeak workspace preview](./docs/relayspeak-preview.png)
+
+## 60-Second Setup (Instant AI Dictation, Free)
+
+1. **Download & Install:** Grab the latest installer for **Windows** (`.exe`), **macOS** (`.dmg`), or **Linux** (`.AppImage` / `.deb`) from [GitHub Releases](https://github.com/piyushpkp1947-ux/relayspeak/releases).
+2. **Plug in Your Free API Key (Recommended for 8 GB / CPU Laptops):**
+   - Get a free **Groq** key at [console.groq.com/keys](https://console.groq.com/keys) (no credit card required).
+   - Open **RelaySpeak → Settings → Privacy & Local AI**:
+     - **Active transcription mode:** `BYOK` → **Groq Whisper / Llama 3.3** (`whisper-large-v3-turbo`) → paste & save your key *(encrypted locally with Windows DPAPI / macOS Keychain)*.
+     - **Post-processing AI engine:** `BYOK Cloud LLM` → **Groq Llama 3.3 70B Versatile** *(reuses the same Groq key for instant grammar, punctuation & Command Mode)*.
+   - *(Prefer 100% offline? Keep **Local Whisper** + optional **Ollama** — zero internet required.)*
+3. **Dictate Anywhere:**
+   - Click into any app (VS Code, Cursor, Chrome, Slack, Notepad) and press **`Ctrl + Space`** (tap to start/stop), hold **`Ctrl + Win`** / **`F8`**, or click the floating pill.
 
 ## Why RelaySpeak?
 
